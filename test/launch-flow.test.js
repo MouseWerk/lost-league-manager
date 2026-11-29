@@ -374,3 +374,55 @@ test('an account that is already signed in still counts as used', async () => {
     assert.equal(res.success, true);
     assert.ok(fx.readAccounts().find((a) => a.username === 'alice').lastUsed > 0);
 });
+
+// A Riot Client that is open on its sign-in page (signed out) for this test.
+async function riotClientOnSignInPage(t) {
+    const server = http.createServer((req, res) => {
+        res.statusCode = req.url === '/rso-auth/v1/authorization' ? 404 : 500;
+        res.end('{}');
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+    t.after(() => server.close());
+    const lockDir = path.join(process.env.LOCALAPPDATA, 'Riot Games', 'Riot Client', 'Config');
+    fs.mkdirSync(lockDir, { recursive: true });
+    fs.writeFileSync(path.join(lockDir, 'lockfile'), `Riot Client:1:${server.address().port}:secret:http`);
+    t.after(() => fs.rmSync(path.join(lockDir, 'lockfile'), { force: true }));
+}
+
+const killCommands = () => fx.spawned.filter(c => c.isPowerShellCommand && c.args.some(a => String(a).includes('Stop-Process')));
+
+test('#17: on an open sign-in page, Play types there without closing the Riot Client', async (t) => {
+    setup();
+    await riotClientOnSignInPage(t);
+    const script = await startUntilScript('alice');
+    assert.equal(killCommands().length, 0, 'the Riot Client is not closed');
+    assert.ok(script.args.includes('-ExistingWindow'));
+    assert.equal(script.args[script.args.indexOf('-NotBefore') + 1], '0', 'the open window is accepted');
+});
+
+test('#17: no window to type into (exit 6) falls back to restarting the Riot Client', async (t) => {
+    setup();
+    await riotClientOnSignInPage(t);
+    const first = await startUntilScript('alice');
+    first.exit(6);
+    await fx.waitFor(() => fx.loginScripts().length === 2, 'a second login script');
+    assert.equal(killCommands().length, 1, 'the Riot Client is restarted');
+    assert.ok(!fx.loginScripts()[1].args.includes('-ExistingWindow'));
+});
+
+test('#17: Sign in on an open sign-in page waits for the user without a restart', async (t) => {
+    setup();
+    await riotClientOnSignInPage(t);
+    const res = await launch.executeAccountLaunch('alice', { manual: true });
+    assert.equal(res.success, true);
+    assert.equal(killCommands().length, 0);
+    assert.equal(fx.loginScripts().length, 0, 'nothing is typed');
+    assert.match(lastStatus().message, /Stay signed in/);
+});
+
+test('#17: a signed-in or closed Riot Client is still restarted', async () => {
+    setup(); // no lockfile: the client is not reachable
+    const script = await startUntilScript('alice');
+    assert.equal(killCommands().length, 1);
+    assert.ok(!script.args.includes('-ExistingWindow'));
+});

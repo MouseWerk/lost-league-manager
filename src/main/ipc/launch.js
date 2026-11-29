@@ -279,6 +279,14 @@ async function valorantRunning() {
     }
 }
 
+// True when the Riot Client is open on its sign-in page (nobody signed in) and
+// no game runs: a launch can then use that window instead of closing the
+// client and starting it again (#17).
+async function riotClientOnSignInPage() {
+    if (lcu.connected || await valorantRunning()) return false;
+    return await riotClientAuthState() === 'signed-out';
+}
+
 // After the credentials are in, the Riot Client often stays on its home page
 // instead of starting League (its --launch-product start is unreliable once
 // the sign-in takes a moment). As soon as it reports a signed-in player, ask
@@ -412,6 +420,15 @@ const NEEDS_ACTION_MESSAGES = {
 async function onLoginScriptExit(launch, code, signal) {
     if (!isCurrent(launch)) return; // cancelled: the user already got login-status null
     launch.child = null;
+
+    // The already open Riot Client had no window to type into (closed to the
+    // tray): do the usual restart instead.
+    if (code === 6 && launch.restart) {
+        const restart = launch.restart;
+        launch.restart = null;
+        await restart();
+        return;
+    }
 
     if (code === 0) {
         status(launch, 'Checking the signed-in account...', 98);
@@ -593,7 +610,7 @@ async function signInByHand(launch) {
     if (isCurrent(launch)) fail(launch, 'No sign-in in the Riot Client. Try again when you are ready.', 'needs-action');
 }
 
-function startLoginScript(launch, account, password, riotClientPath, notBefore) {
+function startLoginScript(launch, account, password, riotClientPath, notBefore, { existingWindow = false } = {}) {
     const loginScriptPath = path.join(state.RESOURCES_PATH, 'scripts', 'login.ps1');
 
     // Password is sent over stdin rather than as a command-line argument:
@@ -613,6 +630,7 @@ function startLoginScript(launch, account, password, riotClientPath, notBefore) 
         // Ticked, the sign-in is kept (riotSessions.captureSignIn) and the
         // next launch of this account skips typing.
         ...(state.config.staySignedIn !== false ? ['-StaySignedIn'] : []),
+        ...(existingWindow ? ['-ExistingWindow'] : []),
     ], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     launch.child = child;
 
@@ -646,6 +664,45 @@ function startLoginScript(launch, account, password, riotClientPath, notBefore) 
 }
 
 const CANCELLED = Object.freeze({ success: false, cancelled: true });
+
+// Closes the games and the Riot Client, starts the client again and signs in:
+// with the saved sign-in, by hand (Sign in) or by typing the password.
+async function restartAndSignIn(launch, account, password) {
+    const manual = launch.manual;
+    status(launch, 'Closing the games and the Riot Client...', 10);
+    await runPowerShell(killProcessesCommand(CLIENT_PROCESS_NAMES));
+    if (!isCurrent(launch)) return CANCELLED;
+
+    // The Riot Client reads its kept sign-in at start: put this account's
+    // in place (or clear another account's) while it is closed.
+    const restored = riotSessions.restoreSignIn(manual ? null : account.username);
+
+    status(launch, 'Launching Riot Client...', 30);
+    const riotClientPath = discoverRiotClientPath();
+    // The login script only accepts Riot Client windows created after this
+    // point, never one that survived the kill above.
+    const notBefore = Date.now();
+    const started = launchClient(riotClientPath, (e) =>
+        fail(launch, `Could not start the Riot Client (${e.code || e.message}).`, 'failed'), gameOf(launch).product);
+    if (!started) {
+        const message = launch.game === 'valorant'
+            ? 'Could not find the Riot Client. Install Valorant or start the Riot Client once.'
+            : 'Could not find the Riot Client or League of Legends. Set the path in Settings.';
+        fail(launch, message, 'failed');
+        return { success: false, message, reported: true };
+    }
+
+    if (manual) {
+        signInByHand(launch).catch(e => fail(launch, `Login failed: ${e.message}`, 'failed'));
+    } else if (restored) {
+        signInWithSaved(launch, account, password, riotClientPath, notBefore)
+            .catch(e => fail(launch, `Login failed: ${e.message}`, 'failed'));
+    } else {
+        status(launch, 'Waiting for the Riot Client window...', 50);
+        startLoginScript(launch, account, password, riotClientPath, notBefore);
+    }
+    return { success: true };
+}
 
 async function executeAccountLaunch(username, opts = {}) {
     if (isVaultLocked()) return { success: false, locked: true, message: 'Vault is locked' };
@@ -742,39 +799,24 @@ async function executeAccountLaunch(username, opts = {}) {
             state.mainWindow.hide();
             launch.hidWindow = true;
         }
-        status(launch, 'Closing the games and the Riot Client...', 10);
-        await runPowerShell(killProcessesCommand(CLIENT_PROCESS_NAMES));
-        if (!isCurrent(launch)) return CANCELLED;
-
-        // The Riot Client reads its kept sign-in at start: put this account's
-        // in place (or clear another account's) while it is closed.
-        const restored = riotSessions.restoreSignIn(manual ? null : account.username);
-
-        status(launch, 'Launching Riot Client...', 30);
-        const riotClientPath = discoverRiotClientPath();
-        // The login script only accepts Riot Client windows created after this
-        // point, never one that survived the kill above.
-        const notBefore = Date.now();
-        const started = launchClient(riotClientPath, (e) =>
-            fail(launch, `Could not start the Riot Client (${e.code || e.message}).`, 'failed'), gameOf(launch).product);
-        if (!started) {
-            const message = launch.game === 'valorant'
-                ? 'Could not find the Riot Client. Install Valorant or start the Riot Client once.'
-                : 'Could not find the Riot Client or League of Legends. Set the path in Settings.';
-            fail(launch, message, 'failed');
-            return { success: false, message, reported: true };
-        }
-
-        if (manual) {
-            signInByHand(launch).catch(e => fail(launch, `Login failed: ${e.message}`, 'failed'));
-        } else if (restored) {
-            signInWithSaved(launch, account, password, riotClientPath, notBefore)
+        // Already on the sign-in page: sign in there instead of closing the
+        // client. Not for a saved sign-in, which the client only reads when
+        // it starts.
+        const usesSavedSignIn = !manual && riotSessions.hasSignIn(account.username);
+        if (!usesSavedSignIn && await riotClientOnSignInPage()) {
+            if (!isCurrent(launch)) return CANCELLED;
+            if (manual) {
+                signInByHand(launch).catch(e => fail(launch, `Login failed: ${e.message}`, 'failed'));
+                return { success: true };
+            }
+            launch.restart = () => restartAndSignIn(launch, account, password)
                 .catch(e => fail(launch, `Login failed: ${e.message}`, 'failed'));
-        } else {
-            status(launch, 'Waiting for the Riot Client window...', 50);
-            startLoginScript(launch, account, password, riotClientPath, notBefore);
+            status(launch, 'The Riot Client is already open. Signing in...', 50);
+            startLoginScript(launch, account, password, discoverRiotClientPath(), 0, { existingWindow: true });
+            return { success: true };
         }
-        return { success: true };
+        if (!isCurrent(launch)) return CANCELLED;
+        return await restartAndSignIn(launch, account, password);
     } catch (e) {
         console.error('[Launch] Unexpected error:', e);
         const message = `Launch failed: ${e.message}`;

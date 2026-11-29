@@ -12,7 +12,11 @@ param (
     [string]$GameProcess = "LeagueClient",
     # Tick "Stay signed in" before typing, so the app can keep the sign-in
     # and skip typing the password next time.
-    [switch]$StaySignedIn
+    [switch]$StaySignedIn,
+    # The Riot Client was already open on its sign-in page and was not
+    # restarted: use its window as it is, and exit with 6 when there is none
+    # (closed to the tray) so the app restarts the client instead.
+    [switch]$ExistingWindow
 )
 
 $ErrorActionPreference = "Stop"
@@ -221,6 +225,27 @@ function Set-StaySignedIn {
     catch { return "failed: $($_.Exception.Message)" }
 }
 
+# Puts the keyboard focus in the username field (the first edit box) through
+# UI Automation. Needed when the sign-in page was already open: the user may
+# have clicked elsewhere, so the cursor is not where a fresh page puts it.
+function Focus-UsernameField {
+    param ($hwnd)
+    try {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+        $AE   = [System.Windows.Automation.AutomationElement]
+        $root = $AE::FromHandle($hwnd)
+        $isEdit = New-Object System.Windows.Automation.PropertyCondition(
+            $AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+        for ($i = 0; $i -lt 6; $i++) {
+            $edit = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $isEdit)
+            if ($edit) { $edit.SetFocus(); Start-Sleep -Milliseconds 200; return $true }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    catch { }
+    return $false
+}
+
 function Wait-ForFocus {
     param ($procId, $hwnd, [int]$maxAttempts = 6, [int]$delayMs = 400)
     for ($i = 0; $i -lt $maxAttempts; $i++) {
@@ -258,19 +283,29 @@ function Find-RiotClientWindow {
 # Wait for Riot Client login window
 Log "Waiting for Riot Client window..."
 $proc = $null
-for ($i = 0; $i -lt 120; $i++) {
+$windowTries = if ($ExistingWindow) { 10 } else { 120 }
+for ($i = 0; $i -lt $windowTries; $i++) {
     $proc = Find-RiotClientWindow
     if ($proc) { break }
     Start-Sleep -Milliseconds 500
 }
 
 if (-not $proc) {
+    if ($ExistingWindow) {
+        Log "The open Riot Client has no window (closed to the tray?) - the app restarts it"
+        Exit-Script 6
+    }
     Log "Timeout: Riot Client window not found"
     Exit-Script 1
 }
 
-Log "Found window: '$($proc.MainWindowTitle)' - waiting for UI to load..."
-Start-Sleep -Seconds 5
+if ($ExistingWindow) {
+    Log "Found window: '$($proc.MainWindowTitle)' - sign-in page already open"
+}
+else {
+    Log "Found window: '$($proc.MainWindowTitle)' - waiting for UI to load..."
+    Start-Sleep -Seconds 5
+}
 
 # The window found above is often the loading window, which the client
 # replaces with the login window: look it up again now.
@@ -292,6 +327,14 @@ if ($StaySignedIn) {
     }
 }
 
+if ($ExistingWindow) {
+    if (-not (Focus-UsernameField -hwnd $hwnd)) { Log "Username field not found - typing where the cursor is" }
+    if (-not (Wait-ForFocus -procId $proc.Id -hwnd $hwnd -maxAttempts 3 -delayMs 300)) {
+        Log "ERROR: Lost focus on the Riot Client window - aborting"
+        Exit-Script 2
+    }
+}
+
 # Enter credentials
 $canBlock = ("Win32.InputBlocker" -as [type])
 try {
@@ -301,6 +344,8 @@ try {
     }
 
     $escapedUser = Escape-SendKeys -text $Username
+    # An already open page may hold text from before: replace it.
+    if ($ExistingWindow) { [System.Windows.Forms.SendKeys]::SendWait("^a") }
     [System.Windows.Forms.SendKeys]::SendWait($escapedUser)
     Start-Sleep -Milliseconds 300
 
@@ -335,6 +380,7 @@ try {
         Exit-Script 2
     }
     $escapedPwd = Escape-SendKeys -text $Password
+    if ($ExistingWindow) { [System.Windows.Forms.SendKeys]::SendWait("^a") }
     [System.Windows.Forms.SendKeys]::SendWait($escapedPwd)
     Start-Sleep -Milliseconds 300
 

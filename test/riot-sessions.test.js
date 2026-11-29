@@ -226,8 +226,12 @@ test('a typed login keeps the sign-in when Stay signed in was ticked', async () 
 test('Sign in yourself clears the kept sign-in, waits for the user and saves theirs', async (t) => {
     setup();
     writeSettings(kept('bob'));
-    let signedIn = false;
+    // Signed in as Bob (his kept sign-in) until the launch closes the client.
+    let signedIn = true;
     await riotClient(t, () => signedIn);
+    fx.setSpawnBehavior((child) => {
+        if (child.isPowerShellCommand) { signedIn = false; child.exit(0); }
+    });
     lcu.request = async (method, endpoint) => (endpoint === '/lol-login/v1/session' ? { username: 'alice' } : null);
 
     const res = await launch.executeAccountLaunch('alice', { manual: true });
