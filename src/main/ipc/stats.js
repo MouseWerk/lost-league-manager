@@ -477,4 +477,4 @@ function register() {
     });
 }
 
-module.exports = { register, LCU_REGION_TO_APP, getClientRegion, notifyRename, followRename, getSeasonReview, longestWinStreak };
+module.exports = { register, LCU_REGION_TO_APP, getClientRegion, notifyRename, getSeasonReview, longestWinStreak };

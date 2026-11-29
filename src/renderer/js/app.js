@@ -31,16 +31,6 @@ const STATS_ERROR_TOAST_GAP_MS = 10 * 60 * 1000;
 // several, so card lookups start this far apart.
 const STATS_STAGGER_MS = 150;
 
-// Small "OP" monogram badge standing in for the OP.GG logo on the opgg-btn —
-// not their actual mark (avoids hotlinking/trademark-asset copying), but
-// reads as a distinct brand badge rather than a generic external-link arrow.
-// currentColor so it inherits .icon-btn's color/hover transitions like the
-// FontAwesome glyphs next to it.
-const OPGG_ICON_SVG = `<svg viewBox="0 0 16 16" width="1em" height="1em" aria-hidden="true">
-    <rect x="0.75" y="3" width="14.5" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.3"/>
-    <text x="8" y="10.4" text-anchor="middle" font-size="6.4" font-weight="800" font-family="Arial, Helvetica, sans-serif" fill="currentColor">OP</text>
-</svg>`;
-
 // Shown once per version, on the first launch after an update — see the
 // "Got it"/X handlers in DOMContentLoaded, which stamp
 // config.lastSeenPatchNotesVersion so it doesn't show again for this version.

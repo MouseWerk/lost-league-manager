@@ -127,10 +127,6 @@ function isCurrentEncryption(text) {
     return tryDecryptWith(text.slice(3), getMachineKey()) !== null;
 }
 
-function decryptLegacy(text) {
-    return tryDecryptWith(text, legacyKey());
-}
-
 // ── Backups (.llem) ───────────────────────────────────────────────────────────
 
 // Version 1 backups used a key derived from a constant in this repository,
@@ -248,7 +244,7 @@ function _resetKeyCache() {
 }
 
 module.exports = {
-    encrypt, decrypt, decryptLegacy, isCurrentEncryption, hasMachineKey,
+    encrypt, decrypt, isCurrentEncryption, hasMachineKey,
     encryptExport, decryptExport, decryptExportV1, backupVersion,
     _resetKeyCache,
 };

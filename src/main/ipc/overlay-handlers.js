@@ -373,4 +373,4 @@ function register() {
     });
 }
 
-module.exports = { register, soloRankForPlayer, championRecord, championIdOf, formatLcuRanked, cleanOverlaySettings, OVERLAY_HOTKEYS };
+module.exports = { register, soloRankForPlayer, championRecord, championIdOf, formatLcuRanked, cleanOverlaySettings };

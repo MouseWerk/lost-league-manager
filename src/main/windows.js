@@ -240,7 +240,6 @@ module.exports = {
     createMainWindow,
     createOverlayWindow,
     createTray,
-    buildTrayMenu,
     updateJumpList,
     broadcastAccountsUpdate,
     setLaunchCallback,

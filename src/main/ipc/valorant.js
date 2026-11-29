@@ -175,4 +175,4 @@ function register() {
     if (state.config.valorantAutoSets) valorant.startAgentWatch();
 }
 
-module.exports = { register, summaryFor, viewFor };
+module.exports = { register, summaryFor };

@@ -216,4 +216,4 @@ function getStoredMatches(riotId) {
     return loadStore()[storeKey(riotId)] || [];
 }
 
-module.exports = { fromRiotMatch, fromOpggGame, fromOpggDetail, mergeMatches, getStoredMatches, forgetMatches, renameMatches, MAX_STORED, RIOT_QUEUES, OPGG_QUEUES };
+module.exports = { fromRiotMatch, fromOpggGame, fromOpggDetail, mergeMatches, getStoredMatches, forgetMatches, renameMatches, MAX_STORED };

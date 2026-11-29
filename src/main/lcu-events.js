@@ -402,4 +402,4 @@ async function onVaultUnlocked() {
     require('./windows').broadcastAccountsUpdate();
 }
 
-module.exports = { registerLcuEvents, linkRiotIdFromClient, onVaultUnlocked, syncWithClient };
+module.exports = { registerLcuEvents, onVaultUnlocked, syncWithClient };

@@ -295,7 +295,7 @@ function onGameflowPhase(phase) {
 }
 
 module.exports = {
-    ensureOverlay, destroyOverlay, showIfInGame, applyVisibility, shouldShow, useWindowFallback, toggleByHotkey,
-    setHotkey, hotkeyToVks, isGameInFront, onWatchLine, liveDataToGepUpdates, markGepLive, onGameflowPhase,
+    ensureOverlay, destroyOverlay, showIfInGame, toggleByHotkey,
+    setHotkey, hotkeyToVks, onWatchLine, liveDataToGepUpdates, markGepLive, onGameflowPhase,
     pollOnce, stopPolling,
 };

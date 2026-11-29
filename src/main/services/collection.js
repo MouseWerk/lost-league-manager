@@ -135,5 +135,5 @@ function forgetCollection(username) {
 
 module.exports = {
     parseChampions, parseSkins, parseLoot, captureCollection, getCollectionMap,
-    collectionSummary, summaryFor, getCollection, forgetCollection,
+    summaryFor, getCollection, forgetCollection,
 };

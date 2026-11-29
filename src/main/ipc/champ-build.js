@@ -173,4 +173,4 @@ function register() {
     ipcMain.handle('get-duo-synergy', () => getDuoSynergy());
 }
 
-module.exports = { register, draftContext, getMatchup, getDuoSynergy, pickFromSession, currentPick, getChampBuild, importBuild, autoImportOnLock, resetAutoImport, LCU_POSITIONS };
+module.exports = { register, draftContext, getMatchup, getDuoSynergy, pickFromSession, currentPick, getChampBuild, autoImportOnLock, resetAutoImport };

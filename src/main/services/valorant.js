@@ -673,12 +673,12 @@ function stopAgentWatch() {
 }
 
 module.exports = {
-    ITEM_TYPES, CURRENCIES, TIER_NAMES, REGIONS, SHARD_OF_REGION,
+    CURRENCIES, REGIONS, SHARD_OF_REGION,
     regionFor, tierName,
     parseMmr, parseMatch, parseWallet, parseStorefront, parseOwned, parseLoadout, parseHenrikMmr,
-    getRecord, getRecordMap, forgetAccount, updateRecord,
+    getRecord, getRecordMap, forgetAccount,
     getContent, cachedContent, setContentForTests, contentPath, trimContent, indexContent,
-    signedInContext, captureForAccount, captureWith, henrikRank,
-    loadoutView, checkGuns, equip, saveSet, deleteSet,
-    pregameTick, startAgentWatch, stopAgentWatch,
+    signedInContext, captureForAccount, henrikRank,
+    loadoutView, equip, saveSet, deleteSet,
+    startAgentWatch, stopAgentWatch,
 };
