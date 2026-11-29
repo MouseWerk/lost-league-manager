@@ -52,6 +52,13 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.13.3": [
+    {
+      icon: "fas fa-bolt",
+      title: "Faster account switching",
+      body: "When the Riot Client is already open on its sign-in page (for example after you signed out), Play and Sign in use it right away instead of closing and reopening it.",
+    },
+  ],
   "1.13.2": [
     {
       icon: "fas fa-shield-halved",
