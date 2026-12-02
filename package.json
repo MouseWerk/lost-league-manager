@@ -18,7 +18,7 @@
     "@xhayper/discord-rpc": "^1.5.1",
     "axios": "^1.21.1",
     "electron-updater": "^6.8.11",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@overwolf/ow-electron": "^37.10.3",
