@@ -52,6 +52,13 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.13.4": [
+    {
+      icon: "fas fa-shield-halved",
+      title: "Security hardening",
+      body: "The app's windows can no longer be sent to web pages, its internal functions answer only the app itself, and the installed app can no longer be misused by other programs to read your passwords. Build tools were also updated to close known security issues.",
+    },
+  ],
   "1.13.3": [
     {
       icon: "fas fa-bolt",
