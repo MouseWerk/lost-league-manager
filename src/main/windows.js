@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, screen } = require('electron');
 const path = require('path');
 const state = require('./state');
+const { lockDownWindow } = require('./security');
 
 let _launchCallback = null;
 
@@ -34,6 +35,7 @@ function createMainWindow() {
         },
     });
 
+    lockDownWindow(state.mainWindow);
     state.mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
 
     state.mainWindow.once('ready-to-show', () => {
@@ -90,6 +92,7 @@ function createOverlayWindow(owOverlay, onReady = null) {
         if (!bw) throw new Error('[Overlay] Window handle missing after createWindow');
 
         state.overlayWindow = bw;
+        lockDownWindow(bw);
 
         state.overlayWindow.setIgnoreMouseEvents(true, { forward: true });
         // Keep the place the player dragged it to (Lock in the overlay

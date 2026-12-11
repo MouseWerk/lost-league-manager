@@ -38,11 +38,19 @@ Module._load = function (request, parent, isMain) {
     return originalLoad.call(this, request, parent, isMain);
 };
 
+// The page the real renderer sends from: src/renderer/index.html.
+const APP_PAGE_URL = require('url').pathToFileURL(path.join(__dirname, '../../src/renderer/index.html')).href;
+
 // Calls an ipcMain.handle()-registered handler like the renderer would.
 function invoke(channel, ...args) {
-    const fn = handlers.get(channel);
-    if (!fn) throw new Error(`No IPC handler registered for ${channel}`);
-    return fn({}, ...args);
+    return invokeFrom(APP_PAGE_URL, channel, ...args);
 }
 
-module.exports = { fakeElectron, userData, invoke };
+// The same, sent from a frame showing `url` (null: no frame).
+function invokeFrom(url, channel, ...args) {
+    const fn = handlers.get(channel);
+    if (!fn) throw new Error(`No IPC handler registered for ${channel}`);
+    return fn({ senderFrame: url === null ? null : { url } }, ...args);
+}
+
+module.exports = { fakeElectron, userData, invoke, invokeFrom, APP_PAGE_URL };

@@ -10,8 +10,15 @@ const lobbyCheck     = require('./lobby-check');
 const champBuild     = require('./champ-build');
 const session        = require('./session');
 const valorant       = require('./valorant');
+const { ipcMain }    = require('electron');
+const { withGuardedIpc } = require('../security');
 
+// Every handler registered here answers only the app's own pages.
 function registerAll() {
+    withGuardedIpc(ipcMain, registerHandlers);
+}
+
+function registerHandlers() {
     accounts.register();
     launch.register();
     stats.register();
