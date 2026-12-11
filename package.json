@@ -1,6 +1,6 @@
 {
   "name": "leaguelogin",
-  "version": "1.13.3",
+  "version": "1.13.4",
   "description": "Lost League Manager",
   "main": "src/main/main.js",
   "scripts": {
@@ -63,10 +63,17 @@
     ],
     "overwolf": {
       "requireSigning": false
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
     }
   },
   "overrides": {
     "lodash": "^4.18.1",
-    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1",
+    "tar": "^8.1.7"
   }
 }
