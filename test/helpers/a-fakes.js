@@ -7,6 +7,16 @@ const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
 
+// Keep every test away from the machine's real Riot install: a Riot Client
+// running on the developer's PC (its lockfile under LOCALAPPDATA, its install
+// records under ProgramData) would otherwise answer the launch code's checks.
+// Tests that need a fake Riot Client write its lockfile into this sandbox.
+{
+    const sandbox = fs.mkdtempSync(path.join(require('os').tmpdir(), 'llm-env-'));
+    process.env.LOCALAPPDATA = path.join(sandbox, 'LocalAppData');
+    process.env.ProgramData = path.join(sandbox, 'ProgramData');
+}
+
 // ── Vault gate (src/main/services/vault.js) ──────────────────────────────────
 // A locked vault is an enabled one; the jump list empties for any enabled vault.
 const fakeVault = { locked: false, isVaultLocked() { return this.locked; }, isVaultEnabled() { return this.locked; } };
