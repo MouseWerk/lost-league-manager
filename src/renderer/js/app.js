@@ -52,6 +52,13 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.14.1": [
+    {
+      icon: "fas fa-shield-halved",
+      title: "Security update",
+      body: "Updated a library the app uses to check for updates, to close a known security issue. Nothing changes in how the app works.",
+    },
+  ],
   "1.14.0": [
     {
       icon: "fas fa-language",
