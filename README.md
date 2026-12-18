@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/github/actions/workflow/status/MouseWerk/lost-league-manager/release.yml?style=for-the-badge&label=Build" alt="Build status">
   </a>
   <img src="https://img.shields.io/badge/platform-Windows-172234?style=for-the-badge" alt="Windows">
-  <a href="https://discord.gg/ZyfUMWTPFe">
+  <a href="https://discord.gg/9YY6EdCkkD">
     <img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Official Discord server">
   </a>
   <br><br>
@@ -124,7 +124,7 @@
 
 ## Community and help
 
-Questions, bug reports or ideas: join the **[official Discord server](https://discord.gg/ZyfUMWTPFe)**
+Questions, bug reports or ideas: join the **[official Discord server](https://discord.gg/9YY6EdCkkD)**
 or open an issue here on GitHub. The website is **[lostleague.com](https://www.lostleague.com/)**.
 
 Found a security problem? Please report it privately, see **[SECURITY.md](SECURITY.md)**. Want to

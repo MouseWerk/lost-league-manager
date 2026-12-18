@@ -6,6 +6,7 @@ const { saveConfig } = require('../services/storage');
 const secrets = require('../services/secrets');
 const { isVaultEnabled } = require('../services/vault');
 const discordRpc = require('../services/discord-rpc');
+const i18n = require('../services/i18n');
 
 // UI scale steps offered in Settings, with some room for hand-edited values.
 const MIN_UI_SCALE = 0.5;
@@ -23,6 +24,7 @@ function isLeagueClientPath(v) {
 // their own calls (set-riot-api-key, set-vault-password, disable-vault) and
 // are refused here.
 const ALLOWED_CONFIG_KEYS = {
+    accountSort:           v => ACCOUNT_SORTS.includes(v),
     autoAccept:            v => typeof v === 'boolean',
     autoImportBuild:       v => typeof v === 'boolean',
     checkUpdatesOnStartup: v => typeof v === 'boolean',
@@ -30,6 +32,7 @@ const ALLOWED_CONFIG_KEYS = {
     discordShowDetails:    v => typeof v === 'boolean',
     lastSeenPatchNotesVersion: v => typeof v === 'string' && v.length <= 64,
     density:               v => DENSITIES.includes(v),
+    language:              v => ['system', ...i18n.LANGUAGES].includes(v),
     game:                  v => GAMES.includes(v),
     // Launch and repair start or delete files next to this path.
     lolPath:               isLeagueClientPath,
@@ -48,6 +51,8 @@ const ALLOWED_CONFIG_KEYS = {
     valorantAutoSets:      v => typeof v === 'boolean',
 };
 const GAMES = ['lol', 'valorant'];
+// The options of the Home sort menu (#accountSort in index.html).
+const ACCOUNT_SORTS = ['default', 'favourite', 'rank', 'name', 'region', 'lastUsed', 'lastPlayed'];
 
 // Never sent to the renderer.
 const PRIVATE_CONFIG_KEYS = ['riotApiKey', 'riotApiKeyEnc', 'henrikKeyEnc', 'vaultPasswordHash', 'vaultHash', 'vaultSalt', 'vaultKdf'];
@@ -83,6 +88,19 @@ function applyTheme() {
 }
 
 function register() {
+    // Sync: the preload scripts need the language before the page draws.
+    ipcMain.on('get-language', (event) => {
+        event.returnValue = i18n.language();
+    });
+
+    // After a language change: the tray, the jump list and the date format
+    // are set up at start.
+    ipcMain.handle('relaunch-app', () => {
+        app.isQuiting = true;
+        app.relaunch();
+        app.quit();
+    });
+
     ipcMain.handle('get-config', () => {
         state.config.startWithWindows = app.getLoginItemSettings().openAtLogin;
         return publicConfig();

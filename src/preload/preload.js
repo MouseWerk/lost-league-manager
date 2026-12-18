@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+    // Interface language ('en', 'fr'), read once when the page loads.
+    language: ipcRenderer.sendSync('get-language'),
     closeWindow: () => ipcRenderer.invoke('window-control', 'close'),
     minimizeWindow: () => ipcRenderer.invoke('window-control', 'minimize'),
 
@@ -12,6 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // getConfig returns no secrets: riotApiKeySet and vaultEnabled instead.
     getConfig: () => ipcRenderer.invoke('get-config'),
     setConfig: (config) => ipcRenderer.invoke('set-config', config),
+    relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
     setRiotApiKey: (key) => ipcRenderer.invoke('set-riot-api-key', key),
     setHenrikKey: (key) => ipcRenderer.invoke('set-henrik-key', key),
 

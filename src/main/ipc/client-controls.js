@@ -212,7 +212,7 @@ function register() {
     });
 
     const ALLOWED_EXTERNAL_URLS = [
-        'https://discord.gg/ZyfUMWTPFe',
+        'https://discord.gg/9YY6EdCkkD',
         'https://www.lostleague.com/',
     ];
     ipcMain.handle('open-external', async (event, url) => {

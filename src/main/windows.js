@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Tray, Menu, screen } = require('electron');
 const path = require('path');
 const state = require('./state');
+const { t } = require('./services/i18n');
 const { lockDownWindow } = require('./security');
 
 let _launchCallback = null;
@@ -173,7 +174,7 @@ function buildTrayMenu() {
     const showMain = () => { if (state.mainWindow) { state.mainWindow.show(); state.mainWindow.focus(); } };
     let acctItems;
     if (launchModule().isVaultLocked()) {
-        acctItems = [{ label: 'Unlock to see your accounts', enabled: false }];
+        acctItems = [{ label: t('Unlock to see your accounts'), enabled: false }];
     } else {
         const { loadAccounts } = require('./services/storage');
         acctItems = loadAccounts().slice(0, 10).map(acc => ({
@@ -187,9 +188,9 @@ function buildTrayMenu() {
         { type: 'separator' },
         ...acctItems,
         { type: 'separator' },
-        { label: 'Open', click: showMain },
+        { label: t('Open'), click: showMain },
         { type: 'separator' },
-        { label: 'Quit', click: () => { app.isQuiting = true; app.quit(); } },
+        { label: t('Quit'), click: () => { app.isQuiting = true; app.quit(); } },
     ]);
 }
 
@@ -220,8 +221,8 @@ function updateJumpList() {
             arguments: args,
             iconPath: process.execPath,
             iconIndex: 0,
-            title: `Launch ${acc.label || acc.username}`,
-            description: `Login to ${acc.label || acc.username}`,
+            title: t('Launch {}', acc.label || acc.username),
+            description: t('Login to {}', acc.label || acc.username),
         };
     });
 

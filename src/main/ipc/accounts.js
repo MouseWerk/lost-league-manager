@@ -7,6 +7,7 @@ const { loadHonorWatch, getHonorRecord, isFlaggedRecord, forgetHonor } = require
 const { getStatusMap, statusFor, forgetStatus } = require('../services/account-status');
 const vault = require('../services/vault');
 const state = require('../state');
+const { t } = require('../services/i18n');
 
 // Tags: trimmed, inner spaces collapsed, at most MAX_TAGS of MAX_TAG_LENGTH
 // characters, the first spelling of a tag kept when it repeats in other case.
@@ -309,7 +310,7 @@ function register() {
         }
         try {
             const result = await dialog.showSaveDialog(state.mainWindow, {
-                title: 'Export Accounts',
+                title: t('Export Accounts'),
                 defaultPath: 'lost-league-accounts.llem',
                 filters: [{ name: 'Lost League Backup', extensions: ['llem'] }],
             });
@@ -356,7 +357,7 @@ function register() {
                 text = _pendingImport.text;
             } else {
                 const result = await dialog.showOpenDialog(state.mainWindow, {
-                    title: 'Import Accounts',
+                    title: t('Import Accounts'),
                     filters: [{ name: 'Lost League Backup', extensions: ['llem'] }],
                     properties: ['openFile'],
                 });

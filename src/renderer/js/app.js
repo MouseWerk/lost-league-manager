@@ -52,6 +52,23 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.14.0": [
+    {
+      icon: "fas fa-language",
+      title: "Lost League in French",
+      body: "Choose Français in Settings > Appearance > Language, or keep System to follow Windows. Dates, notifications and the tray menu follow the language too.",
+    },
+    {
+      icon: "fas fa-arrow-down-wide-short",
+      title: "Your sort is kept",
+      body: "The sort you pick on the account list stays after a restart.",
+    },
+    {
+      icon: "fab fa-discord",
+      title: "New Discord invite",
+      body: "The Discord links in the app lead to the server again.",
+    },
+  ],
   "1.13.4": [
     {
       icon: "fas fa-shield-halved",
@@ -910,6 +927,28 @@ function initRiotApiKeySettings(config) {
   });
 }
 
+// Interface language. Dates, the tray menu and the jump list follow it only
+// after a restart, so the app offers one.
+function initLanguageSetting(config) {
+  const select = document.getElementById("appLanguageSelect");
+  if (!select) return;
+  select.value = I18N.LANGUAGES.includes(config.language) ? config.language : "system";
+  select.addEventListener("change", async () => {
+    const res = await window.electronAPI.setConfig({ language: select.value }).catch(() => null);
+    if (!res?.success) {
+      showToast(res?.message || "Could not save the setting", "error");
+      return;
+    }
+    const restart = await showConfirm(
+      "Change the language",
+      "The app restarts to show the new language.",
+      "info",
+      "Restart now",
+    );
+    if (restart) window.electronAPI.relaunchApp();
+  });
+}
+
 // ── Backup (export / import) ──────────────────────────────────────────────
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -1245,7 +1284,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document
       .getElementById("patchNotesDiscordBtn")
       ?.addEventListener("click", () => {
-        window.electronAPI.openExternal("https://discord.gg/ZyfUMWTPFe");
+        window.electronAPI.openExternal("https://discord.gg/9YY6EdCkkD");
       });
 
     if (config.lolPath) {
@@ -1353,6 +1392,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Riot API Key
     initRiotApiKeySettings(config);
+
+    // The sort chosen on Home last time, so it survives a restart.
+    const sortSelect = document.getElementById("accountSort");
+    if (sortSelect && config.accountSort && [...sortSelect.options].some((o) => o.value === config.accountSort)) {
+      sortSelect.value = config.accountSort;
+      currentSort = config.accountSort;
+    }
+
+    initLanguageSetting(config);
 
     // Load accounts
     await loadAccounts();
@@ -1740,6 +1788,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   sortSelect.addEventListener("change", () => {
     currentSort = sortSelect.value;
     renderAccounts();
+    window.electronAPI.setConfig({ accountSort: currentSort }).catch(() => null);
   });
 
   // Sidebar Nav
@@ -1770,7 +1819,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // External links
   document.getElementById("discordBtn").addEventListener("click", (e) => {
     e.preventDefault();
-    window.electronAPI.openExternal("https://discord.gg/ZyfUMWTPFe");
+    window.electronAPI.openExternal("https://discord.gg/9YY6EdCkkD");
   });
   document.getElementById("websiteBtn").addEventListener("click", (e) => {
     e.preventDefault();
@@ -1886,6 +1935,9 @@ function showToast(message, type = "info") {
         <span class="toast-icon">${icon}</span>
         <span class="toast-msg"></span>
     `;
+  // Translated here, not by the page observer, so the check below compares
+  // the same text.
+  message = I18N.t(String(message ?? ""));
   toast.querySelector(".toast-msg").textContent = message;
 
   // The same text already on screen is not repeated, and at most
@@ -3442,14 +3494,14 @@ function createAccountCard(account) {
         </div>
         <div class="text-content">
             <div class="card-title-row">
-                <h3 class="card-label"></h3>
+                <h3 class="card-label" translate="no"></h3>
                 ${account.isFavourite ? '<span class="fav-mark" aria-label="Favourite"><i class="fas fa-star" aria-hidden="true"></i></span>' : ""}
                 ${isActive ? '<span class="active-dot" data-tooltip="Signed in to the League client" aria-label="Signed in"></span>' : ""}
                 ${account.passwordOk === false ? '<span class="account-warning-badge" data-tooltip="Saved password could not be read (often after a Windows update). Click Edit and enter it again."><i class="fas fa-triangle-exclamation"></i></span>' : ""}
                 ${account.honorFlagged ? '<span class="account-warning-badge" data-tooltip="Honor level has dropped since it was last seen"><i class="fas fa-arrow-trend-down"></i></span>' : ""}
                 <span class="status-badges">${accountWarnings(account).map(warningBadge).join("")}</span>
             </div>
-            <div class="card-meta"><span class="card-username"></span><span class="card-tags"></span><span class="card-facts"></span></div>
+            <div class="card-meta"><span class="card-username" translate="no"></span><span class="card-tags" translate="no"></span><span class="card-facts"></span></div>
         </div>
         <span class="region-badge card-region"></span>
         <div class="rank card-rank"></div>
@@ -3574,7 +3626,7 @@ function renderTagFilters() {
   el.innerHTML = tags
     .map(({ tag, count }) => {
       const on = tag.toLowerCase() === currentTag;
-      return `<button class="region-chip tag-chip${on ? " active" : ""}" data-tag="${escapeHtml(tag.toLowerCase())}" aria-pressed="${on}"><i class="fas fa-tag" aria-hidden="true"></i> ${escapeHtml(tag)} ${count}</button>`;
+      return `<button class="region-chip tag-chip${on ? " active" : ""}" data-tag="${escapeHtml(tag.toLowerCase())}" aria-pressed="${on}"><i class="fas fa-tag" aria-hidden="true"></i> <span translate="no">${escapeHtml(tag)}</span> ${count}</button>`;
     })
     .join("");
 }
@@ -3598,7 +3650,7 @@ function renderTagSuggestions() {
   const tags = tagCounts(allAccounts).filter((t) => !have.has(t.tag.toLowerCase()));
   el.hidden = tags.length === 0;
   el.innerHTML = tags
-    .map(({ tag }) => `<button type="button" class="region-chip tag-suggestion" data-tag="${escapeHtml(tag)}"><i class="fas fa-plus" aria-hidden="true"></i> ${escapeHtml(tag)}</button>`)
+    .map(({ tag }) => `<button type="button" class="region-chip tag-suggestion" data-tag="${escapeHtml(tag)}"><i class="fas fa-plus" aria-hidden="true"></i> <span translate="no">${escapeHtml(tag)}</span></button>`)
     .join("");
 }
 
@@ -3677,7 +3729,7 @@ function overviewAccountCard(r, seriesIndex, from) {
     <button type="button" class="ov-account" data-username="${escapeHtml(r.acc.username)}">
         <span class="ov-account-head">
             <span class="ov-account-emblem" data-tier="${escapeHtml(tier)}"></span>
-            <span class="ov-account-name"><b>${dot}${escapeHtml(r.acc.label || r.acc.username)}</b><span>${escapeHtml(r.acc.riotId || "")}</span></span>
+            <span class="ov-account-name" translate="no"><b>${dot}${escapeHtml(r.acc.label || r.acc.username)}</b><span>${escapeHtml(r.acc.riotId || "")}</span></span>
         </span>
         <span class="ov-account-rank ${escapeHtml(tierClass(tierWord))}"><b>${escapeHtml(tier || "Unranked")}</b>${rankLp ? `<span>${escapeHtml(rankLp)}</span>` : ""}</span>
         <span class="ov-spark-wrap ${escapeHtml(tierClass(tierWord))}">${overviewSpark(r.history, from)}</span>
@@ -3772,7 +3824,7 @@ function overviewHover(e) {
   const lines = _overview.chart.series.map((s) => {
     const at = s.points.filter((p) => p.ts <= ts).pop() || s.points[0];
     const acc = _overview.rows[s.key].acc;
-    return `<div class="overview-tip-row"><i class="series-dot series-${s.key + 1}"></i><span>${escapeHtml(acc.label || acc.username)}</span><b>${escapeHtml(scoreLabel(at.score))}</b></div>`;
+    return `<div class="overview-tip-row"><i class="series-dot series-${s.key + 1}"></i><span translate="no">${escapeHtml(acc.label || acc.username)}</span><b>${escapeHtml(scoreLabel(at.score))}</b></div>`;
   });
   tip.innerHTML = `<div class="overview-tip-date">${escapeHtml(new Date(ts).toLocaleDateString())}</div>${lines.join("")}`;
   tip.hidden = false;

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('overlayAPI', {
+    language: ipcRenderer.sendSync('get-language'),
     onGepGameEvent:  (cb) => ipcRenderer.on('gep-game-event',  (_, d) => cb(d)),
     onGepInfoUpdate: (cb) => ipcRenderer.on('gep-info-update', (_, d) => cb(d)),
     onInit:          (cb) => ipcRenderer.on('overlay-init',    (_, d) => cb(d)),

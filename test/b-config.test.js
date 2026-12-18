@@ -103,6 +103,17 @@ test('the layout density is compact or roomy', async () => {
     assert.equal((await invoke('set-config', { density: 'compact' })).success, true);
 });
 
+// Issue #22: the Home sort is kept across restarts.
+test('the account sort is one of the Home sort options', async () => {
+    for (const bad of ['random', '', 1, null]) {
+        const res = await invoke('set-config', { accountSort: bad });
+        assert.equal(res.success, false, String(bad));
+    }
+    assert.equal((await invoke('set-config', { accountSort: 'rank' })).success, true);
+    assert.equal(state.config.accountSort, 'rank');
+    assert.equal((await invoke('set-config', { accountSort: 'default' })).success, true);
+});
+
 test('lolPath must point to an existing LeagueClient.exe', async () => {
     const before = state.config.lolPath;
     const exe = path.join(userData, 'cmd.exe');
@@ -131,4 +142,14 @@ test('a failed save reports the error and keeps the previous settings', async (t
     assert.equal(res.success, false);
     assert.match(res.message, /Could not save settings/);
     assert.equal(state.config.autoAccept, false);
+});
+
+// Issue #24: the interface language is system, en or fr.
+test('the interface language is system, en or fr', async () => {
+    for (const bad of ['de', '', 1, null]) {
+        assert.equal((await invoke('set-config', { language: bad })).success, false, String(bad));
+    }
+    for (const ok of ['fr', 'en', 'system']) {
+        assert.equal((await invoke('set-config', { language: ok })).success, true, ok);
+    }
 });
