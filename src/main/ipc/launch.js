@@ -1,4 +1,5 @@
 const { ipcMain, Notification } = require('electron');
+const { t } = require('../services/i18n');
 const path = require('path');
 const fs   = require('fs');
 const os   = require('os');
@@ -352,8 +353,8 @@ function clearStatusLater(ms) {
 function notify(title, body) {
     try {
         const n = new Notification({
-            title,
-            body,
+            title: t(title),
+            body: t(body),
             icon: path.join(__dirname, '../../renderer/assets/logo.png'),
         });
         n.on('click', showMainWindow);

@@ -471,7 +471,7 @@ function renderItemsPanel() {
     const core = items.core?.length
         ? `<div class="ov-core">
             <div class="ov-core-items">${items.core.map((id) => itemIcon(id, owned)).join('<span class="ov-core-arrow" aria-hidden="true"></span>')}</div>
-            <div class="ov-core-stats">${escHtml([rateText(items.coreStats) && `${rateText(items.coreStats)} won`, items.coreStats?.games ? `${items.coreStats.games.toLocaleString('en-US')} games` : ''].filter(Boolean).join(', '))}</div>
+            <div class="ov-core-stats">${escHtml([rateText(items.coreStats) && `${rateText(items.coreStats)} won`, items.coreStats?.games ? `${items.coreStats.games.toLocaleString()} games` : ''].filter(Boolean).join(', '))}</div>
         </div>`
         : '';
     const boots = items.boots?.length

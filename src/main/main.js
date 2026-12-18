@@ -1,12 +1,19 @@
 const { app, globalShortcut, dialog } = require('electron');
 const lcu = require('./lcu');
 
-// The interface is English, so dates, numbers and the date picker are too,
-// whatever language Windows uses (they read "Mi., 4. Nov." on a German PC).
-app.commandLine.appendSwitch('lang', 'en-US');
-
 // ── Shared state must be required before anything that imports it ────────────
 const state = require('./state');
+
+// Dates, numbers and the date picker follow the interface language, whatever
+// language Windows uses (they read "Mi., 4. Nov." on a German PC). The switch
+// has to be set before the app is ready, so the setting is read here.
+{
+    const fs = require('fs');
+    const i18n = require('./services/i18n');
+    let setting;
+    try { setting = JSON.parse(fs.readFileSync(state.paths.config, 'utf8')).language; } catch { /* first start */ }
+    app.commandLine.appendSwitch('lang', i18n.LOCALES[i18n.language(setting)]);
+}
 
 // ── Core modules ─────────────────────────────────────────────────────────────
 const { loadConfig, saveConfig, migratePasswords, dataFileProblemText } = require('./services/storage');

@@ -5,7 +5,7 @@ Thanks for helping with Lost League Manager!
 ## Before you start
 
 - **Bugs and ideas:** open an issue with the bug report or feature request form, or talk about it on
-  [Discord](https://discord.gg/ZyfUMWTPFe) first.
+  [Discord](https://discord.gg/9YY6EdCkkD) first.
 - **Security problems:** report them privately, see [SECURITY.md](SECURITY.md).
 - **Bigger changes:** open an issue first, so we can agree on the approach before you put in the work.
 

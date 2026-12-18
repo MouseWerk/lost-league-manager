@@ -1,4 +1,5 @@
 const { Notification } = require('electron');
+const { t } = require('./services/i18n');
 const path  = require('path');
 const lcu   = require('./lcu');
 const state = require('./state');
@@ -126,8 +127,8 @@ function applyGameflowPhase(phase, { fromEvent = false } = {}) {
     if (fromEvent && phase === 'ReadyCheck' && state.config.toastOnQueuePop !== false) {
         try {
             const n = new Notification({
-                title: 'Match Found!',
-                body: 'Your queue has popped — ready to accept?',
+                title: t('Match Found!'),
+                body: t('Your queue has popped — ready to accept?'),
                 icon: path.join(__dirname, '../renderer/assets/logo.png'),
             });
             n.on('click', () => {

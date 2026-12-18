@@ -128,7 +128,7 @@
                                     <span id="profileLevel" class="profile-level-badge"></span>
                                 </div>
                                 <div class="profile-header-info">
-                                    <div id="profileLabel" class="profile-name"></div>
+                                    <div id="profileLabel" class="profile-name" translate="no"></div>
                                     <div id="profileMeta" class="profile-meta"></div>
                                     <div id="profileLoading" class="profile-loading" style="display:none">
                                         <span class="profile-loading-dot"></span> Loading stats
@@ -236,7 +236,7 @@
 
                             <div id="profileNotesWrap" class="profile-notes-wrap" style="display:none">
                                 <div class="profile-notes-label">Notes</div>
-                                <div id="profileNotes" class="profile-notes"></div>
+                                <div id="profileNotes" class="profile-notes" translate="no"></div>
                             </div>
 
                             <div class="profile-actions">
@@ -616,6 +616,17 @@
                             </div>
                             <div class="setting-row">
                                 <div class="setting-row-info">
+                                    <h3>Language</h3>
+                                    <p>System follows the language of Windows.</p>
+                                </div>
+                                <select id="appLanguageSelect" class="form-control" aria-label="Language">
+                                    <option value="system">System</option>
+                                    <option value="en" translate="no">English</option>
+                                    <option value="fr" translate="no">Français</option>
+                                </select>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-row-info">
                                     <h3>Interface size</h3>
                                     <p>Scales text and controls, for example on high-resolution screens.</p>
                                 </div>
@@ -908,7 +919,7 @@
                             </div>
                             <div class="about-links">
                                 <a href="#" id="patchNotesBtn" class="about-link">What's new</a>
-                                <a href="https://discord.gg/ZyfUMWTPFe" id="discordBtn" class="about-link"><i class="fab fa-discord" aria-hidden="true"></i> Discord</a>
+                                <a href="https://discord.gg/9YY6EdCkkD" id="discordBtn" class="about-link"><i class="fab fa-discord" aria-hidden="true"></i> Discord</a>
                                 <a href="https://www.lostleague.com/" id="websiteBtn" class="about-link"><i class="fas fa-globe" aria-hidden="true"></i> Website</a>
                             </div>
                         </section>
@@ -1131,7 +1142,7 @@
             <button id="closeSeasonBtn" class="modal-close-x" data-tooltip="Close" aria-label="Close"><i class="fas fa-times"></i></button>
             <div class="games-head">
                 <h2 id="seasonTitle">Season</h2>
-                <span id="seasonAccount" class="games-account"></span>
+                <span id="seasonAccount" class="games-account" translate="no"></span>
             </div>
             <div id="seasonBody" class="season-body"></div>
         </div>
@@ -1185,7 +1196,7 @@
             <button id="closeCollectionBtn" class="modal-close-x" data-tooltip="Close" aria-label="Close"><i class="fas fa-times"></i></button>
             <div class="games-head">
                 <h2 id="collectionTitle">Collection</h2>
-                <span id="collectionAccount" class="games-account"></span>
+                <span id="collectionAccount" class="games-account" translate="no"></span>
             </div>
             <div class="collection-bar">
                 <div class="games-tabs" role="tablist" aria-label="Skins or champions">
@@ -1208,7 +1219,7 @@
             <button id="closeGamesBtn" class="modal-close-x" data-tooltip="Close" aria-label="Close"><i class="fas fa-times"></i></button>
             <div class="games-head">
                 <h2 id="gamesTitle">Games</h2>
-                <span id="gamesAccount" class="games-account"></span>
+                <span id="gamesAccount" class="games-account" translate="no"></span>
             </div>
             <div class="games-tabs" role="tablist" aria-label="Games or champions">
                 <button class="games-tab active" data-games-tab="games" role="tab" aria-selected="true">Games</button>
@@ -1367,6 +1378,8 @@
         </div>
     </div>
 
+    <script src="js/i18n-fr.js"></script>
+    <script src="js/i18n.js"></script>
     <script src="js/ui-lib.js"></script>
     <script src="js/select-menu.js"></script>
     <script src="js/app.js"></script>
