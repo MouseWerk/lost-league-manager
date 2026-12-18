@@ -52,6 +52,23 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.14.0": [
+    {
+      icon: "fas fa-language",
+      title: "Lost League in French",
+      body: "Choose Français in Settings > Appearance > Language, or keep System to follow Windows. Dates, notifications and the tray menu follow the language too.",
+    },
+    {
+      icon: "fas fa-arrow-down-wide-short",
+      title: "Your sort is kept",
+      body: "The sort you pick on the account list stays after a restart.",
+    },
+    {
+      icon: "fab fa-discord",
+      title: "New Discord invite",
+      body: "The Discord links in the app lead to the server again.",
+    },
+  ],
   "1.13.4": [
     {
       icon: "fas fa-shield-halved",
