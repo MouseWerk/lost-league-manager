@@ -7,10 +7,20 @@ const https = require('https');
 // One keep-alive agent for every LCU call instead of a new TLS agent per request.
 const lcuAgent = new https.Agent({ rejectUnauthorized: false, keepAlive: true });
 
+// The client's websocket names one event stream per API path:
+// "/lol-gameflow/v1/gameflow-phase" → "OnJsonApiEvent_lol-gameflow_v1_gameflow-phase".
+// A subscription also covers the paths below it.
+function eventName(uri) {
+    return `OnJsonApiEvent${uri.replace(/\//g, '_')}`;
+}
+
 class LCUConnector {
     constructor() {
         this.credentials = null;
         this.ws = null;
+        // API paths whose events are wanted (subscribe()). Empty means all
+        // events, the client's whole firehose.
+        this.subscriptions = new Set();
         this.handlers = [];
         this.connectHandlers = [];
         this.disconnectHandlers = [];
@@ -64,7 +74,8 @@ class LCUConnector {
             opened = true;
             this.connected = true;
             console.log('LCU Connected');
-            socket.send(JSON.stringify([5, 'OnJsonApiEvent']));
+            const names = this.subscriptions.size ? [...this.subscriptions].map(eventName) : ['OnJsonApiEvent'];
+            for (const name of names) socket.send(JSON.stringify([5, name]));
             this.connectHandlers.forEach(h => h());
         });
 
@@ -72,7 +83,7 @@ class LCUConnector {
             if (!msg || this.ws !== socket) return;
             try {
                 const json = JSON.parse(msg);
-                if (json[0] === 8 && json[1] === 'OnJsonApiEvent') {
+                if (json[0] === 8 && typeof json[1] === 'string' && json[1].startsWith('OnJsonApiEvent')) {
                     this.handleEvent(json[2]);
                 }
             } catch {}
@@ -96,6 +107,16 @@ class LCUConnector {
             this.connected = false;
             if (opened) console.log('LCU socket error:', e.message);
         });
+    }
+
+    // Asks for the events of one API path (and the paths below it), now if
+    // the socket is open and on every later connect.
+    subscribe(uri) {
+        if (this.subscriptions.has(uri)) return;
+        this.subscriptions.add(uri);
+        if (this.connected && this.ws?.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify([5, eventName(uri)]));
+        }
     }
 
     handleEvent(event) {
@@ -158,3 +179,4 @@ class LCUConnector {
 }
 
 module.exports = new LCUConnector();
+module.exports.eventName = eventName;

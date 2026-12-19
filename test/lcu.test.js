@@ -80,3 +80,45 @@ test('a socket error before close still fires the disconnect once', async (t) =>
 test('requests without credentials return null instead of throwing', async () => {
     assert.equal(await lcu.request('GET', '/lol-summoner/v1/current-summoner'), null);
 });
+
+// Only the paths the app acts on are subscribed to (not the whole event
+// firehose), and their per-path events still reach the handlers.
+test('subscribes to each wanted path and passes its events on', async (t) => {
+    const WebSocket = require('ws');
+    require('./helpers/a-fakes'); // stands in for electron
+    const { EVENT_PATHS } = require('../src/main/lcu-events');
+    const server = new WebSocket.WebSocketServer({ port: 0, host: '127.0.0.1' });
+    await new Promise(r => server.once('listening', r));
+    t.after(() => { lcu.stop(); server.close(); });
+    const received = [];
+    let serverSide = null;
+    server.on('connection', (ws) => {
+        serverSide = ws;
+        ws.on('message', (m) => received.push(JSON.parse(m)));
+    });
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llm-lcu-'));
+    fs.writeFileSync(path.join(dir, 'lockfile'), `LeagueClient:1234:${server.address().port}:secret:http`);
+    lcu.clearHandlers();
+    lcu.subscriptions.clear();
+    EVENT_PATHS.forEach((p) => lcu.subscribe(p));
+    const events = [];
+    lcu.onEvent((e) => events.push(e));
+
+    await lcu.connect(path.join(dir, 'LeagueClient.exe'));
+    await waitFor(() => received.length === EVENT_PATHS.length, 'the subscriptions');
+    assert.deepEqual(received, EVENT_PATHS.map((p) => [5, lcu.eventName(p)]));
+    assert.ok(!received.some(([, name]) => name === 'OnJsonApiEvent'), 'not the whole firehose');
+    assert.equal(lcu.eventName('/lol-gameflow/v1/gameflow-phase'), 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase');
+
+    // A path added while connected is subscribed to at once.
+    lcu.subscribe('/lol-login/v1/session');
+    await waitFor(() => received.length === EVENT_PATHS.length + 1, 'the late subscription');
+    assert.deepEqual(received.at(-1), [5, 'OnJsonApiEvent_lol-login_v1_session']);
+
+    const data = { uri: '/lol-gameflow/v1/gameflow-phase', eventType: 'Update', data: 'ReadyCheck' };
+    serverSide.send(JSON.stringify([8, 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase', data]));
+    await waitFor(() => events.length === 1, 'the event');
+    assert.deepEqual(events[0], data);
+    lcu.subscriptions.clear();
+});

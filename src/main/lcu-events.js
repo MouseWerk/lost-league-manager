@@ -14,6 +14,15 @@ const BOOT_RETRY_MS = 5000;
 
 const GAME_PHASES = new Set(['GameStart', 'InProgress', 'Reconnect']);
 
+// The client paths onEvent() acts on: only these are subscribed to, instead
+// of every event the client sends (thousands in champ select).
+const EVENT_PATHS = [
+    '/lol-gameflow/v1/gameflow-phase',
+    '/lol-matchmaking/v1/ready-check',
+    '/lol-chat/v1/me',
+    '/lol-champ-select/v1/session',
+];
+
 // Bumped on every connect and disconnect: work started for one connection
 // (account detection, Riot ID linking) is dropped once it is stale.
 let connectionSeq = 0;
@@ -345,6 +354,7 @@ function registerLcuEvents() {
     lcu.onConnect(onConnect);
     lcu.onDisconnect(onDisconnect);
     lcu.onEvent(onEvent);
+    EVENT_PATHS.forEach((uri) => lcu.subscribe?.(uri));
 }
 
 // What the client says about the signed-in player, against the saved
@@ -403,4 +413,4 @@ async function onVaultUnlocked() {
     require('./windows').broadcastAccountsUpdate();
 }
 
-module.exports = { registerLcuEvents, onVaultUnlocked, syncWithClient };
+module.exports = { registerLcuEvents, onVaultUnlocked, syncWithClient, EVENT_PATHS };
