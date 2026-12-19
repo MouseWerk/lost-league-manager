@@ -376,3 +376,67 @@ test('the Valorant panel keeps its flex layout (and gaps) when shown', () => {
     assert.ok(shown && panel, 'both rules exist');
     assert.equal(shown[1], panel[1]);
 });
+
+// ── Agent watch: Valorant's servers only in agent select ─────────────────
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
+
+test('the loop state is read from a Valorant presence, old and new shape', () => {
+    assert.equal(valorant.presenceLoopState(b64({ sessionLoopState: 'PREGAME' })), 'PREGAME');
+    assert.equal(valorant.presenceLoopState(b64({ matchPresenceData: { sessionLoopState: 'INGAME' } })), 'INGAME');
+    assert.equal(valorant.presenceLoopState(b64({ partyId: 'x' })), null);
+    assert.equal(valorant.presenceLoopState('not base64 json'), null);
+    assert.equal(valorant.presenceLoopState(undefined), null);
+});
+
+test('the agent watch asks the game servers only in agent select', async () => {
+    const realRequest = launch.riotClientRequest;
+    const realRunning = launch.valorantRunning;
+    const realUser = launch.riotClientUser;
+    const prevAuto = state.config.valorantAutoSets;
+    let loop = 'MENUS';
+    let userCalls = 0;
+    launch.valorantRunning = async () => true;
+    // pregameTick() starts with the signed-in user; counted, then nothing more.
+    launch.riotClientUser = async () => { userCalls++; return null; };
+    launch.riotClientRequest = async (method, endpoint) => {
+        if (endpoint === '/chat/v1/session') return { data: { puuid: PUUID } };
+        if (endpoint === '/chat/v4/presences') {
+            return { data: { presences: [
+                { puuid: 'someone-else', product: 'valorant', private: b64({ sessionLoopState: 'PREGAME' }) },
+                ...(loop ? [{ puuid: PUUID, product: 'valorant', private: b64({ matchPresenceData: { sessionLoopState: loop } }) }] : []),
+            ] } };
+        }
+        return null;
+    };
+    try {
+        state.config.valorantAutoSets = true;
+        const before = requests.length;
+        await valorant.agentWatchTick(1e9);
+        loop = 'INGAME';
+        await valorant.agentWatchTick(1e9 + 3000);
+        assert.equal(userCalls, 0, 'not in the menus or in a game');
+        loop = 'PREGAME';
+        await valorant.agentWatchTick(1e9 + 6000);
+        assert.equal(userCalls, 1, 'in agent select');
+        // No presence of our own: every 15 s at most.
+        loop = null;
+        await valorant.agentWatchTick(2e9);
+        await valorant.agentWatchTick(2e9 + 3000);
+        await valorant.agentWatchTick(2e9 + 6000);
+        assert.equal(userCalls, 2, 'once in 15 s without a presence');
+        await valorant.agentWatchTick(2e9 + 15000);
+        assert.equal(userCalls, 3);
+        assert.equal(requests.length, before, 'no request to the game servers from the presence check');
+        // Switched off: nothing at all.
+        state.config.valorantAutoSets = false;
+        loop = 'PREGAME';
+        await valorant.agentWatchTick(3e9);
+        assert.equal(userCalls, 3);
+    } finally {
+        launch.riotClientRequest = realRequest;
+        launch.valorantRunning = realRunning;
+        launch.riotClientUser = realUser;
+        state.config.valorantAutoSets = prevAuto;
+    }
+});
