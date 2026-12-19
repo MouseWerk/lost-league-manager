@@ -207,3 +207,36 @@ test('a locked vault matches no account on connect; unlocking does', async () =>
     assert.equal(state.currentAccount?.username, 'main');
     assert.equal(fakes.readAccounts()[0].riotId, 'Main#EUW', 'linked after unlocking');
 });
+
+// While the client boots, /lol-login/v1/session has no username yet. The
+// next retry used to wait a fixed 5 s; the client's login event now wakes it
+// at once.
+test('the login event wakes account detection without the 5 s wait', async () => {
+    let signedIn = false;
+    setup({
+        accounts: [{ username: 'a', password: 'x', riotId: 'A#1', region: 'euw' }],
+        routes: { 'GET /lol-login/v1/session': () => (signedIn ? { username: 'a' } : {}) },
+    });
+    const started = Date.now();
+    const connecting = connect();
+    await fx.waitFor(() => count('GET', '/lol-login/v1/session') === 1, 'the first session read');
+    signedIn = true;
+    await emit('/lol-login/v1/session', 'Update', { username: 'a', state: 'SUCCEEDED' });
+    await fx.waitFor(() => sentTo('active-account-detected').length === 1, 'the detection');
+    assert.deepEqual(sentTo('active-account-detected'), ['a']);
+    assert.ok(Date.now() - started < 2000, 'well before the 5 s fallback');
+    assert.equal(count('GET', '/lol-login/v1/session'), 2);
+    disconnect();
+    await connecting;
+});
+
+test('a disconnect ends a waiting boot retry', async () => {
+    setup({ accounts: [{ username: 'a', password: 'x' }], routes: { 'GET /lol-login/v1/session': {} } });
+    const started = Date.now();
+    const connecting = connect();
+    await fx.waitFor(() => count('GET', '/lol-login/v1/session') === 1, 'the first session read');
+    disconnect();
+    await connecting;
+    assert.ok(Date.now() - started < 2000, 'did not sit out the 5 s');
+    assert.equal(count('GET', '/lol-login/v1/session'), 1, 'no retry after the disconnect');
+});
