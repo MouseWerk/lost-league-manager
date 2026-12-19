@@ -112,9 +112,9 @@ test('subscribes to each wanted path and passes its events on', async (t) => {
     assert.equal(lcu.eventName('/lol-gameflow/v1/gameflow-phase'), 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase');
 
     // A path added while connected is subscribed to at once.
-    lcu.subscribe('/lol-login/v1/session');
+    lcu.subscribe('/lol-lobby/v2/lobby');
     await waitFor(() => received.length === EVENT_PATHS.length + 1, 'the late subscription');
-    assert.deepEqual(received.at(-1), [5, 'OnJsonApiEvent_lol-login_v1_session']);
+    assert.deepEqual(received.at(-1), [5, 'OnJsonApiEvent_lol-lobby_v2_lobby']);
 
     const data = { uri: '/lol-gameflow/v1/gameflow-phase', eventType: 'Update', data: 'ReadyCheck' };
     serverSide.send(JSON.stringify([8, 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase', data]));
