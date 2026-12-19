@@ -2,10 +2,11 @@ const fs = require('fs');
 const path = require('path');
 const WebSocket = require('ws');
 const axios = require('./services/http');
-const https = require('https');
+const { RIOT_ROOT_CA, riotAgent } = require('./services/riot-tls');
 
-// One keep-alive agent for every LCU call instead of a new TLS agent per request.
-const lcuAgent = new https.Agent({ rejectUnauthorized: false, keepAlive: true });
+// One keep-alive agent for every LCU call instead of a new TLS agent per
+// request. The client's certificate is checked against Riot's root.
+const lcuAgent = riotAgent({ keepAlive: true });
 
 // The client's websocket names one event stream per API path:
 // "/lol-gameflow/v1/gameflow-phase" → "OnJsonApiEvent_lol-gameflow_v1_gameflow-phase".
@@ -63,7 +64,7 @@ class LCUConnector {
         const scheme = data.protocol === 'http' ? 'ws' : 'wss';
         const url = `${scheme}://riot:${data.password}@127.0.0.1:${data.port}`;
 
-        const socket = new WebSocket(url, { rejectUnauthorized: false });
+        const socket = new WebSocket(url, { ca: RIOT_ROOT_CA });
         this.ws = socket;
         // Tracked per socket: the 'error' that precedes 'close' when the client
         // is killed (ECONNRESET) must not erase that this socket was connected.

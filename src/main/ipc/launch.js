@@ -3,7 +3,6 @@ const { t } = require('../services/i18n');
 const path = require('path');
 const fs   = require('fs');
 const os   = require('os');
-const https = require('https');
 const axios = require('../services/http');
 // Called as childProcess.spawn (not destructured) so tests can stand in a fake.
 const childProcess = require('child_process');
@@ -45,7 +44,9 @@ const POWERSHELL_TIMEOUT_MS = 20000;
 const SESSION_CHECK_TIMEOUT_MS = 60000;
 const SESSION_CHECK_INTERVAL_MS = 1000;
 
-const riotClientAgent = new https.Agent({ rejectUnauthorized: false });
+// The Riot Client's certificate ("rclient", for localhost and 127.0.0.1) is
+// signed by Riot's root.
+const riotClientAgent = require('../services/riot-tls').riotAgent();
 
 // After the sign-in, how often League is asked to start (when it has not come
 // up yet) and how long that is tried before login.ps1's own fallback is left.
