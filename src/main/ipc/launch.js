@@ -111,10 +111,13 @@ function discoverRiotClientPath() {
 
 // Stops the processes, then waits (up to 10 s) until they are really gone, so
 // the new Riot Client never starts next to a dying one whose window the login
-// script could pick.
-function killProcessesCommand(names) {
+// script could pick. With graceMs, first gives them that long to exit on their
+// own (after askClientsToQuit()), and force-stops only what is left.
+function killProcessesCommand(names, graceMs = 0) {
     const list = names.map(n => `'${n}'`).join(',');
+    const grace = Math.max(0, Math.ceil(graceMs / 250));
     return `$n = @(${list}); `
+        + (grace ? `for ($i = 0; $i -lt ${grace} -and (Get-Process -Name $n -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }; ` : '')
         + 'Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; '
         + 'for ($i = 0; $i -lt 40 -and (Get-Process -Name $n -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }';
 }
@@ -212,6 +215,32 @@ function verifyLoggedInAccount(expectedUsername, session) {
 function riotClientLockfilePath() {
     const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
     return path.join(localAppData, 'Riot Games', 'Riot Client', 'Config', 'lockfile');
+}
+
+// How long the clients get to exit after askClientsToQuit() before they are
+// force-stopped.
+const QUIT_GRACE_MS = 4000;
+
+// Asks the League client and the Riot Client to quit through their local
+// APIs (process-control, documented by the community, not by Riot), so they
+// shut down cleanly and write their settings and sign-in. Returns true when
+// at least one was asked. Valorant has no such call; it is stopped with the
+// Riot Client or force-stopped after the grace time.
+async function askClientsToQuit() {
+    const lcu = require('../lcu');
+    const asks = [];
+    if (lcu.connected) {
+        asks.push(lcu.request('POST', '/process-control/v1/process/quit', null, { timeout: 2000 }).then(() => true, () => false));
+    }
+    asks.push(riotClientRequest('POST', '/process-control/v1/process/quit').then((res) => !!res, () => false));
+    return (await Promise.all(asks)).some(Boolean);
+}
+
+// Closes the given clients: asks them to quit, gives them QUIT_GRACE_MS, then
+// force-stops what is left. Resolves with powershell's exit code.
+async function closeClients(names) {
+    const asked = await askClientsToQuit().catch(() => false);
+    return runPowerShell(killProcessesCommand(names, asked ? QUIT_GRACE_MS : 0));
 }
 
 // A request to the Riot Client's local API (port and password from its
@@ -672,7 +701,7 @@ const CANCELLED = Object.freeze({ success: false, cancelled: true });
 async function restartAndSignIn(launch, account, password) {
     const manual = launch.manual;
     status(launch, 'Closing the games and the Riot Client...', 10);
-    await runPowerShell(killProcessesCommand(CLIENT_PROCESS_NAMES));
+    await closeClients(CLIENT_PROCESS_NAMES);
     if (!isCurrent(launch)) return CANCELLED;
 
     // The Riot Client reads its kept sign-in at start: put this account's
@@ -908,6 +937,7 @@ module.exports = {
     statusForLine,
     verifyLoggedInAccount,
     killProcessesCommand,
+    closeClients,
     runPowerShell,
     CLIENT_PROCESS_NAMES,
     LEAGUE_PROCESS_NAMES,
