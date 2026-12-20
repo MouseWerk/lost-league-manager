@@ -38,6 +38,8 @@ const n = (v) => (v == null ? "-" : Number(v).toLocaleString());
 function applyGame(game) {
   currentGameValue = game === "valorant" ? "valorant" : "lol";
   document.body.dataset.game = currentGameValue;
+  // Games and Collection are League only.
+  if (typeof showProfileTab === "function" && typeof _profileTab !== "undefined") showProfileTab(_profileTab);
   document.querySelectorAll(".game-switch-btn").forEach((b) => {
     const on = b.dataset.game === currentGameValue;
     b.classList.toggle("active", on);

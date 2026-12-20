@@ -670,7 +670,7 @@ select option { background: var(--surface-raised); color: var(--ink); }
 :root[data-density="roomy"] .card-emblem { width: 40px; height: 40px; }
 :root[data-density="roomy"] .profile-play { height: var(--control-lg); font-size: 16px; }
 :root[data-density="roomy"] .profile-tools { gap: 8px; }
-:root[data-density="roomy"] .profile-tool { height: 62px; font-size: 13px; gap: 6px; }
+:root[data-density="roomy"] .profile-tool { height: 42px; }
 :root[data-density="roomy"] .profile-tool i { font-size: 16px; }
 :root[data-density="roomy"] .setting-row { padding: 18px 0; }
 :root[data-density="roomy"] .setting-row-info p { font-size: 14px; }
