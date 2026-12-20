@@ -52,6 +52,23 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.15.0": [
+    {
+      icon: "fas fa-table-columns",
+      title: "A tidier account panel",
+      body: "Play and the account's tools now sit at the top, and the details are in tabs: Overview, Games, Collection and Notes. Only the open tab scrolls, so Play stays in reach.",
+    },
+    {
+      icon: "fas fa-store",
+      title: "Valorant in tabs too",
+      body: "With Valorant selected, the daily store and the Night Market have their own Store tab, and the last games a Games tab.",
+    },
+    {
+      icon: "fas fa-plug-circle-check",
+      title: "Safer link to the clients",
+      body: "The app checks that it really talks to the League and Riot Client, notices your sign-in sooner, lets the clients close cleanly before a restart, and asks Valorant's servers far less often.",
+    },
+  ],
   "1.14.1": [
     {
       icon: "fas fa-shield-halved",
