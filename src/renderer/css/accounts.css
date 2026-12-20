@@ -340,7 +340,9 @@ img.is-missing { visibility: hidden; }
     flex-direction: column;
     background: var(--surface);
     border-left: 1px solid var(--line);
-    overflow-y: auto;
+    /* The header, Play, the tools and the tab bar stay put; only the open
+       tab's content scrolls (.profile-tab-panel). */
+    overflow: hidden;
 }
 .account-detail-empty {
     flex: 1;
@@ -360,8 +362,10 @@ img.is-missing { visibility: hidden; }
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding: 22px 20px 20px;
+    min-height: 0;
+    padding: 22px 20px 0;
 }
+.account-detail-body > * { flex-shrink: 0; }
 
 .profile-header { display: flex; align-items: center; gap: 14px; }
 .profile-icon-wrap { position: relative; width: 60px; height: 60px; flex-shrink: 0; }
@@ -563,8 +567,21 @@ img.is-missing { visibility: hidden; }
 .profile-tab:hover { color: var(--ink); }
 .profile-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
 .profile-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
-.profile-tab-panel { display: flex; flex-direction: column; gap: 14px; }
-.profile-tab-panel[hidden] { display: none; }
+/* The one scrolling part of the panel. Its scrollbar sits in the body's
+   right padding, so the content keeps the full width. */
+.account-detail-body > .profile-tab-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: -4px -16px 0 0;
+    padding: 4px 16px 20px 0;
+}
+.account-detail-body > .profile-tab-panel > * { flex-shrink: 0; }
+.account-detail-body > .profile-tab-panel[hidden] { display: none; }
 .profile-tab-empty { margin: 4px 2px; font-size: 13px; color: var(--muted); }
 .profile-tab-empty[hidden] { display: none; }
 .profile-tool:hover { background: var(--bg-hover); color: var(--ink); }

@@ -117,3 +117,11 @@ test('What\'s new for 1.11.0 opens with the steps for signing in without typing'
     // The panel button the steps name exists with that label.
     assert.match(html, /id="profileSignInBtn"[^>]*aria-label="Sign in"/);
 });
+
+test('in the account panel only the open tab\'s content scrolls', () => {
+    const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'css', 'accounts.css'), 'utf8');
+    assert.match(css, /\.account-detail \{[^}]*overflow: hidden;/, 'the panel itself does not scroll');
+    assert.match(css, /\.account-detail-body > \.profile-tab-panel \{[^}]*overflow-y: auto;/, 'the tab content scrolls');
+    assert.match(css, /\.account-detail-body > \* \{ flex-shrink: 0; \}/, 'header, Play, tools and tabs keep their size');
+    assert.match(css, /\.account-detail-body > \.profile-tab-panel\[hidden\] \{ display: none; \}/);
+});
