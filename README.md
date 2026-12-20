@@ -25,7 +25,7 @@
   </a>
 
   <br><br>
-  <img src="docs/screenshot.png" alt="The account list with ranks, the selected account's panel and its goal rank" width="760" />
+  <img src="docs/screenshot.png" alt="The account list with ranks, and the selected account's panel: Play and its tools on top, then tabs with both ranks, today's LP, the goal rank and rank history" width="760" />
 </div>
 
 ---
@@ -41,9 +41,10 @@
 - **Ranks at a glance.** Every account shows its solo rank with the ranked emblem from the League
   client, LP and win rate. Ranks work without a Riot API key (League client, OP.GG, or the Riot API
   if you add a key).
-- **Account panel.** Rank history, recent games, notes, today's LP and games, and a goal rank with
-  the LP still to go. Open any game to see both teams, items, CS and damage, and a champion table
-  with win rate, KDA and CS per minute.
+- **Account panel.** Play and the account's tools stay on top; below them, tabs. Overview has both
+  ranks, today's LP and games, a goal rank with the LP still to go, rank history and the wallet;
+  Games, Collection and Notes have the rest. Open any game to see both teams, items, CS and damage,
+  and a champion table with win rate, KDA and CS per minute.
 - **Warnings.** Ranked decay ("Decays in 3 days"), a ranked restriction with the games left,
   accounts you have not played for a while, and the time left on a suspension ("Banned 1d 6h"),
   read from the Riot Client at sign-in or entered by hand.
@@ -66,7 +67,7 @@
 - **Game switch.** The top bar switches between League and Valorant; Play then starts Valorant on
   the chosen account.
 - **Rank, wallet and store.** Rank with emblem, RR and peak, Valorant Points, Radianite and Kingdom
-  Credits, the daily store, the Night Market and the last games. Ranks come from the Valorant client,
+  Credits; the daily store and the Night Market in a Store tab, and the last games in a Games tab. Ranks come from the Valorant client,
   or from the HenrikDev API if you add a key.
 - **Loadout.** Every owned skin; equip a skin, chroma or level, and save a set per agent that is
   equipped when you lock that agent (unofficial; uses Valorant's own servers).
