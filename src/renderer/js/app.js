@@ -3129,6 +3129,7 @@ function renderMatchHistory(res) {
 const MATCH_LIST_SIZE = 8;
 const SAME_TAB_OTHER_GAME = { games: "valgames", valgames: "games" };
 let _profileTab = "overview";
+let _scrolledFor = null;
 
 function showProfileTab(tab) {
   const shown = (t) => {
@@ -3448,6 +3449,11 @@ async function selectAccount(username) {
   markSelectedRow();
   updateDetailActions(acc);
   showProfileTab(_profileTab);
+  // Another account starts at the top of its tabs.
+  if (_profileUsername !== _scrolledFor) {
+    _scrolledFor = _profileUsername;
+    document.querySelectorAll(".profile-tab-panel").forEach((p) => { p.scrollTop = 0; });
+  }
 
   // Rank history is a cheap local read (no rate limit / network concerns),
   // so it's always fetched fresh rather than reusing statsCache below.
