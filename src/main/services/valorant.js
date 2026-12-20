@@ -637,6 +637,66 @@ function deleteSet(username, id) {
 
 let watchTimer = null;
 let watchState = { matchId: null, applied: null };
+let watchBusy = false;
+let lastBlindPoll = 0;
+const AGENT_WATCH_MS = 3000;
+// When the presence cannot be read: how often the game servers are asked.
+const BLIND_POLL_MS = 15000;
+
+// The "sessionLoopState" in a Valorant chat presence's private part (base64
+// JSON): 'MENUS', 'PREGAME' (agent select) or 'INGAME'. Newer clients nest it
+// in matchPresenceData. Null when it is not there.
+function presenceLoopState(privateB64) {
+    try {
+        const p = JSON.parse(Buffer.from(String(privateB64 || ''), 'base64').toString('utf8'));
+        const s = p?.matchPresenceData?.sessionLoopState || p?.sessionLoopState;
+        return typeof s === 'string' ? s : null;
+    } catch {
+        return null;
+    }
+}
+
+// Where the signed-in player is in Valorant, from the Riot Client's own chat
+// presence: a local call, no request to Riot's game servers. Null when it
+// cannot be read.
+async function valorantLoopState() {
+    try {
+        const rc = launchModule().riotClientRequest;
+        const [session, presences] = await Promise.all([rc('GET', '/chat/v1/session'), rc('GET', '/chat/v4/presences')]);
+        const puuid = session?.data?.puuid;
+        if (!puuid) return null;
+        const mine = (presences?.data?.presences || []).find((p) => p?.puuid === puuid && p?.product === 'valorant');
+        return mine ? presenceLoopState(mine.private) : null;
+    } catch {
+        return null;
+    }
+}
+
+// One tick of the agent watch. Valorant's game servers are asked only in
+// agent select (3 s apart), not in the menus or in a game; the timer used to
+// ask them every 3 s the whole time Valorant was open (about 1,200 calls an
+// hour). Without a readable presence, every BLIND_POLL_MS at most.
+async function agentWatchTick(now = Date.now()) {
+    if (!state.config.valorantAutoSets || watchBusy) return;
+    watchBusy = true;
+    try {
+        if (!(await launchModule().valorantRunning())) {
+            watchState = { matchId: null, applied: null };
+            return;
+        }
+        const loop = await valorantLoopState();
+        if (loop === 'PREGAME') return await pregameTick();
+        if (loop) {
+            if (loop === 'MENUS') watchState = { matchId: null, applied: null };
+            return;
+        }
+        if (now - lastBlindPoll < BLIND_POLL_MS) return;
+        lastBlindPoll = now;
+        await pregameTick();
+    } finally {
+        watchBusy = false;
+    }
+}
 
 async function pregameTick() {
     if (!state.config.valorantAutoSets) return;
@@ -660,10 +720,8 @@ async function pregameTick() {
 function startAgentWatch() {
     if (watchTimer) return;
     watchTimer = setInterval(() => {
-        launchModule().valorantRunning()
-            .then((up) => (up ? pregameTick() : null))
-            .catch(() => {});
-    }, 3000);
+        agentWatchTick().catch(() => {});
+    }, AGENT_WATCH_MS);
     watchTimer.unref?.();
 }
 
@@ -680,5 +738,5 @@ module.exports = {
     getContent, cachedContent, setContentForTests, contentPath, trimContent, indexContent,
     signedInContext, captureForAccount, henrikRank,
     loadoutView, equip, saveSet, deleteSet,
-    startAgentWatch, stopAgentWatch,
+    startAgentWatch, stopAgentWatch, agentWatchTick, presenceLoopState,
 };

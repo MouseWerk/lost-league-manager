@@ -5,7 +5,7 @@ const fs    = require('fs');
 const lcu   = require('../lcu');
 const state = require('../state');
 const {
-    runPowerShell, killProcessesCommand, isLaunchInProgress,
+    runPowerShell, killProcessesCommand, closeClients, isLaunchInProgress,
     CLIENT_PROCESS_NAMES, LEAGUE_PROCESS_NAMES,
 } = require('./launch');
 
@@ -156,7 +156,7 @@ function register() {
         if (isLaunchInProgress()) {
             return { success: false, message: 'A launch is in progress. Cancel it first.' };
         }
-        const code = await runPowerShell(killProcessesCommand(CLIENT_PROCESS_NAMES));
+        const code = await closeClients(CLIENT_PROCESS_NAMES);
         if (code !== 0) return { success: false, message: 'Could not close the League and Riot clients' };
         return { success: true };
     });

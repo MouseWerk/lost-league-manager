@@ -9,10 +9,46 @@ const collection = require('./services/collection');
 const isVaultLocked = () => require('./services/vault').isVaultLocked();
 
 // The login/summoner endpoints 404 for a few seconds while the client boots.
+// Each retry waits for the path's next event, or BOOT_RETRY_MS at most.
 const BOOT_RETRIES = 6;
 const BOOT_RETRY_MS = 5000;
 
 const GAME_PHASES = new Set(['GameStart', 'InProgress', 'Reconnect']);
+
+// The client paths onEvent() acts on: only these are subscribed to, instead
+// of every event the client sends (thousands in champ select).
+const EVENT_PATHS = [
+    '/lol-gameflow/v1/gameflow-phase',
+    '/lol-matchmaking/v1/ready-check',
+    '/lol-chat/v1/me',
+    '/lol-champ-select/v1/session',
+    // Only to wake the boot retries (bootWait) as soon as the client is ready.
+    '/lol-login/v1/session',
+    '/lol-summoner/v1/current-summoner',
+];
+
+// Callers waiting for the next event of a path (nextEvent()).
+const eventWaiters = new Map();
+
+function nextEvent(uri) {
+    return new Promise((resolve) => {
+        if (!eventWaiters.has(uri)) eventWaiters.set(uri, new Set());
+        eventWaiters.get(uri).add(resolve);
+    });
+}
+
+function wakeWaiters(uri) {
+    const waiting = eventWaiters.get(uri);
+    if (!waiting) return;
+    eventWaiters.delete(uri);
+    waiting.forEach((resolve) => resolve());
+}
+
+// Between boot retries: the client's next event for the path (it is ready
+// now), or BOOT_RETRY_MS when no event comes.
+function bootWait(uri) {
+    return Promise.race([later(BOOT_RETRY_MS), nextEvent(uri)]);
+}
 
 // Bumped on every connect and disconnect: work started for one connection
 // (account detection, Riot ID linking) is dropped once it is stale.
@@ -64,7 +100,7 @@ async function detectSignedInAccount(conn) {
         session = await lcu.request('GET', '/lol-login/v1/session');
         if (conn !== connectionSeq) return null;
         if (session?.username) break;
-        await later(BOOT_RETRY_MS);
+        await bootWait('/lol-login/v1/session');
         if (conn !== connectionSeq) return null;
     }
     const { loadAccounts } = require('./services/storage');
@@ -94,7 +130,7 @@ async function linkRiotIdFromClient(username, conn = connectionSeq) {
     for (let i = 0; i < BOOT_RETRIES && !me?.gameName; i++) {
         me = await lcu.request('GET', '/lol-summoner/v1/current-summoner');
         if (conn !== connectionSeq) return;
-        if (!me?.gameName) await later(BOOT_RETRY_MS);
+        if (!me?.gameName) await bootWait('/lol-summoner/v1/current-summoner');
         if (conn !== connectionSeq) return;
     }
     if (!me?.gameName) return;
@@ -252,6 +288,8 @@ async function onConnect() {
 
 function onDisconnect() {
     connectionSeq++;
+    // Waiting boot retries end now and see the connection is gone.
+    [...eventWaiters.keys()].forEach(wakeWaiters);
     skinRolledFor = null;
     readyCheckAccepted = false;
     state.currentAccount = null;
@@ -282,6 +320,7 @@ async function rollRandomSkin(session) {
 }
 
 async function onEvent(event) {
+    if (event?.uri) wakeWaiters(event.uri);
     try {
         // Gameflow phase → overlay visibility + notify renderer
         if (event.uri === '/lol-gameflow/v1/gameflow-phase' && event.eventType === 'Update') {
@@ -345,6 +384,7 @@ function registerLcuEvents() {
     lcu.onConnect(onConnect);
     lcu.onDisconnect(onDisconnect);
     lcu.onEvent(onEvent);
+    EVENT_PATHS.forEach((uri) => lcu.subscribe?.(uri));
 }
 
 // What the client says about the signed-in player, against the saved
@@ -403,4 +443,4 @@ async function onVaultUnlocked() {
     require('./windows').broadcastAccountsUpdate();
 }
 
-module.exports = { registerLcuEvents, onVaultUnlocked, syncWithClient };
+module.exports = { registerLcuEvents, onVaultUnlocked, syncWithClient, EVENT_PATHS };
