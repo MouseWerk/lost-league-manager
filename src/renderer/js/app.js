@@ -3121,15 +3121,21 @@ function renderMatchHistory(res) {
     .join("");
 }
 
-// ── Panel tabs: Overview, Games, Collection, Notes ─────────────────────────
-// The tab stays as picked when another account is selected. Games and
-// Collection are League only: with Valorant selected the panel shows Overview.
+// ── Panel tabs ──────────────────────────────────────────────────────────────
+// League: Overview, Games, Collection, Notes. Valorant: Overview, Store,
+// Games, Notes. The tab stays as picked when another account is selected;
+// switching the game keeps Games on Games, and a tab the game does not have
+// falls back to Overview.
 const MATCH_LIST_SIZE = 8;
+const SAME_TAB_OTHER_GAME = { games: "valgames", valgames: "games" };
 let _profileTab = "overview";
 
 function showProfileTab(tab) {
-  const btn = document.querySelector(`[data-profile-tab="${tab}"]`);
-  if (!btn || getComputedStyle(btn).display === "none") tab = "overview";
+  const shown = (t) => {
+    const b = document.querySelector(`[data-profile-tab="${t}"]`);
+    return b && getComputedStyle(b).display !== "none";
+  };
+  if (!shown(tab)) tab = shown(SAME_TAB_OTHER_GAME[tab]) ? SAME_TAB_OTHER_GAME[tab] : "overview";
   _profileTab = tab;
   document.querySelectorAll("[data-profile-tab]").forEach((b) => {
     const on = b.dataset.profileTab === tab;

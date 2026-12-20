@@ -38,7 +38,7 @@ const n = (v) => (v == null ? "-" : Number(v).toLocaleString());
 function applyGame(game) {
   currentGameValue = game === "valorant" ? "valorant" : "lol";
   document.body.dataset.game = currentGameValue;
-  // Games and Collection are League only.
+  // Each game has its own tabs (Games stays Games, else Overview).
   if (typeof showProfileTab === "function" && typeof _profileTab !== "undefined") showProfileTab(_profileTab);
   document.querySelectorAll(".game-switch-btn").forEach((b) => {
     const on = b.dataset.game === currentGameValue;
@@ -156,6 +156,7 @@ function paintStore(view) {
   const wrap = document.getElementById("valStoreWrap");
   const s = view?.store;
   wrap.hidden = !s || !s.daily?.length;
+  document.getElementById("valStoreEmpty").hidden = !wrap.hidden;
   if (wrap.hidden) return;
   const now = Date.now();
   const left = (t) => (t && t > now ? UiLib.timeLeft(t - now) : "");
@@ -193,6 +194,7 @@ function paintMatches(view) {
   const wrap = document.getElementById("valMatchesWrap");
   const list = view?.matches || [];
   wrap.hidden = !list.length;
+  document.getElementById("valMatchesEmpty").hidden = !wrap.hidden;
   const box = document.getElementById("valMatches");
   box.replaceChildren();
   for (const m of list.slice(0, 6)) {
