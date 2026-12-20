@@ -65,19 +65,39 @@ test('dark theme: hover stands out from buttons and the panel', () => {
     assert.ok(contrast(tok('bg-hover'), tok('surface')) >= 1.2, 'hover vs panel');
 });
 
-test('the panel tools are six even tiles, each with an icon and a label', () => {
+test('the panel tools are one row of six icon buttons, each named for screen readers', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
     const block = html.match(/<div class="profile-tools">([\s\S]*?)<\/div>/);
-    assert.ok(block, 'profile-tools grid');
+    assert.ok(block, 'profile-tools row');
     const tools = [...block[1].matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)];
     assert.equal(tools.length, 6);
     for (const [, attrs, inner] of tools) {
-        assert.match(attrs, /class="profile-tool\b/, 'same tile for every tool, delete included');
-        assert.match(inner, /<i class="fas [\w-]+"/);
-        assert.match(inner, /<span>[A-Z][^<]+<\/span>/);
+        assert.match(attrs, /class="profile-tool\b/, 'same button for every tool, delete included');
+        assert.match(attrs, /aria-label="[A-Z][^"]+"/);
+        assert.match(attrs, /data-tooltip="[A-Z][^"]+"/);
+        assert.match(inner, /<i class="fas [\w-]+" aria-hidden="true"/);
     }
     const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'css', 'accounts.css'), 'utf8');
-    assert.match(css, /\.profile-tools \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+    assert.match(css, /\.profile-tools \{[^}]*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\)/);
+});
+
+test('the panel comes first with Play, then tabs that each control their panel', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
+    const body = html.slice(html.indexOf('id="accountDetailBody"'), html.indexOf('</aside>'));
+    assert.ok(body.indexOf('id="profileLaunchBtn"') < body.indexOf('role="tablist"'), 'Play above the tabs');
+    const tabs = [...body.matchAll(/<button\b[^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
+    assert.deepEqual(tabs.map((t) => t.match(/data-profile-tab="(\w+)"/)[1]), ['overview', 'games', 'collection', 'notes']);
+    for (const t of tabs) {
+        const id = t.match(/aria-controls="(\w+)"/)[1];
+        const tabId = t.match(/ id="(\w+)"/)[1];
+        assert.match(body, new RegExp(`id="${id}"[^>]*role="tabpanel"[^>]*aria-labelledby="${tabId}"`));
+    }
+    // The pieces each tab shows sit in that tab's panel.
+    const panels = Object.fromEntries(body.split('<div id="profileTab').slice(1).map((p) => [p.slice(0, p.indexOf('"')), p]));
+    assert.match(panels.Overview, /id="profileSoloTier"[\s\S]*id="valorantPanel"[\s\S]*id="profileWalletWrap"/);
+    assert.match(panels.Games, /id="profileMatchHistoryStrip"/);
+    assert.match(panels.Collection, /id="profileCollectionWrap"/);
+    assert.match(panels.Notes, /id="profileNotes"/);
 });
 
 test('What\'s new for 1.11.0 opens with the steps for signing in without typing', () => {
@@ -92,5 +112,5 @@ test('What\'s new for 1.11.0 opens with the steps for signing in without typing'
     const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
     assert.match(html, /<div id="patchNotesIntro" class="patch-intro" hidden><\/div>\s*<ul id="patchNotesList"/);
     // The panel button the steps name exists with that label.
-    assert.match(html, /id="profileSignInBtn"[^>]*>[\s\S]*?<span>Sign in<\/span>/);
+    assert.match(html, /id="profileSignInBtn"[^>]*aria-label="Sign in"/);
 });

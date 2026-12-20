@@ -359,8 +359,8 @@ img.is-missing { visibility: hidden; }
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 24px 24px 22px;
+    gap: 14px;
+    padding: 22px 20px 20px;
 }
 
 .profile-header { display: flex; align-items: center; gap: 14px; }
@@ -399,32 +399,34 @@ img.is-missing { visibility: hidden; }
 .fav-toggle { align-self: flex-start; }
 .fav-toggle.is-fav { color: var(--favourite); }
 
+/* Solo/Duo and Flex side by side, same card for both. */
+.profile-ranks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .profile-rank-card {
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 14px 16px;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 12px 12px;
     border-radius: var(--radius-lg);
     background: var(--bg);
 }
-.profile-rank-card.is-flex { padding: 10px 16px; gap: 3px; }
-.profile-rank-top { display: flex; align-items: center; gap: 10px; }
-.profile-rank-emblem { display: flex; flex-shrink: 0; }
-.profile-rank-emblem .tier-emblem { width: 48px; height: 48px; margin: -6px -2px; object-fit: contain; }
-.is-flex .profile-rank-emblem .tier-emblem { width: 32px; height: 32px; margin: -4px -2px; }
+.profile-rank-emblem { display: flex; flex-shrink: 0; margin-left: auto; }
+.profile-rank-emblem .tier-emblem { width: 30px; height: 30px; margin: -6px -4px -6px 0; object-fit: contain; }
 .profile-rank-emblem:empty { display: none; }
 .profile-rank-tier {
     font-family: var(--font-display);
     font-weight: 700;
-    font-size: 20px;
-    line-height: 1.1;
+    font-size: 17px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
 }
-.is-flex .profile-rank-tier { font-size: 16px; font-weight: 600; }
-.profile-rank-lp { font-family: var(--font-display); margin-left: auto; font-weight: 600; font-size: 14px; }
-.profile-lp-track { height: 5px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
+.profile-rank-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: var(--muted); font-size: 12px; }
+.profile-rank-sub:empty { display: none; }
+.profile-rank-lp { font-family: var(--font-display); font-weight: 600; font-size: 13px; color: var(--ink); }
+.profile-lp-track { height: 4px; margin-top: 4px; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
 .profile-lp-fill { height: 100%; width: 0; border-radius: var(--radius-pill); background: currentColor; transition: width 0.3s ease; }
-.profile-rank-label { display: flex; gap: 8px; color: var(--muted); font-size: 12px; }
-.profile-rank-record { margin-left: auto; }
+.profile-rank-label { display: flex; align-items: center; gap: 8px; min-height: 20px; color: var(--muted); font-size: 12px; }
+.profile-rank-record { white-space: nowrap; }
 
 /* Today: LP and games since midnight */
 .profile-rank-history-header .link-btn { margin-left: auto; }
@@ -458,27 +460,48 @@ img.is-missing { visibility: hidden; }
 .profile-rank-history-range { color: var(--muted); font-size: 12px; }
 .profile-rank-sparkline { width: 100%; height: 48px; display: block; overflow: visible; }
 
-.match-history-strip { display: flex; gap: 6px; }
-.match-pill {
-    position: relative;
-    flex: 1;
-    height: 38px;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
+/* Games tab: one row per recent game, newest first. A row opens the game. */
+.profile-match-history-wrap { align-items: flex-start; }
+.match-list { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.match-row {
+    display: grid;
+    grid-template-columns: 24px 30px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 10px 6px 6px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+.match-row:hover { background: var(--bg-hover); }
+.match-row-result {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-xs);
     display: flex;
     align-items: center;
     justify-content: center;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
 }
-button.match-pill { border: 0; padding: 0; cursor: pointer; font: inherit; }
-button.match-pill { transition: filter 0.15s ease, transform 0.15s ease; }
-button.match-pill:hover { filter: brightness(1.18); transform: translateY(-1px); }
-@media (prefers-reduced-motion: reduce) { button.match-pill:hover { transform: none; } }
-.profile-match-history-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.match-row.win .match-row-result { background: var(--win); color: var(--win-ink); }
+.match-row.loss .match-row-result { background: var(--loss); color: var(--loss-ink); }
+.match-row-icon { width: 30px; height: 30px; border-radius: var(--radius-xs); object-fit: cover; background: var(--surface-raised); }
+.match-row-main { display: flex; flex-direction: column; min-width: 0; }
+.match-row-champ, .match-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.match-row-champ { font-size: 13px; font-weight: 600; }
+.match-row-sub { font-size: 12px; color: var(--muted); }
+.match-row-sub span + span::before { content: "·"; margin: 0 5px; }
+.match-row-kda { font-family: var(--font-display); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .link-btn { border: 0; padding: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .link-btn:hover { color: var(--ink); }
-.match-pill.win { background: var(--win); color: var(--win-ink); }
-.match-pill.loss { background: var(--loss); color: var(--loss-ink); }
-.match-pill img { width: 26px; height: 26px; border-radius: var(--radius-xs); object-fit: cover; }
 
 .profile-notes {
     padding: 10px 12px;
@@ -490,20 +513,19 @@ button.match-pill:hover { filter: brightness(1.18); transform: translateY(-1px);
     user-select: text;
 }
 
-.profile-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
-.profile-play { height: 46px; border-radius: var(--radius-lg); font-size: 15px; }
+/* Play first, then the account's tools in one row of equal icon buttons;
+   each names itself in its tooltip and aria-label. */
+.profile-actions { display: flex; flex-direction: column; gap: 8px; }
+.profile-play { height: 44px; border-radius: var(--radius-lg); font-size: 15px; }
 .profile-play span { overflow: hidden; text-overflow: ellipsis; }
-/* The account's tools: a 3 x 2 grid of equal tiles, icon over label. */
-.profile-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.profile-tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .profile-tool {
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 5px;
     min-width: 0;
-    height: 54px;
-    padding: 0 6px;
+    height: 36px;
+    padding: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface-raised);
@@ -516,7 +538,35 @@ button.match-pill:hover { filter: brightness(1.18); transform: translateY(-1px);
 }
 .profile-tool[hidden] { display: none; }
 .profile-tool i { font-size: 14px; }
-.profile-tool span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-signin-hint:empty { display: none; }
+
+/* Tabs under the actions */
+.profile-tabs { display: flex; gap: 2px; margin-top: 2px; border-bottom: 1px solid var(--line); }
+.profile-tab {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 8px 6px 9px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+.profile-tab:hover { color: var(--ink); }
+.profile-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.profile-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; border-radius: var(--radius-xs); }
+.profile-tab-panel { display: flex; flex-direction: column; gap: 14px; }
+.profile-tab-panel[hidden] { display: none; }
+.profile-tab-empty { margin: 4px 2px; font-size: 13px; color: var(--muted); }
+.profile-tab-empty[hidden] { display: none; }
 .profile-tool:hover { background: var(--bg-hover); color: var(--ink); }
 .profile-tool.copied,
 .profile-tool.copied:hover { color: var(--success); }

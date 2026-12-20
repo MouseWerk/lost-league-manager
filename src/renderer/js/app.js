@@ -1228,6 +1228,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initSeasonReview();
   initChampBuild();
   initAccountDetail();
+  initProfileTabs();
   initTooltips();
 
   // Launch events are registered before the first await: a cold start with
@@ -2629,14 +2630,14 @@ function populateProfileModal(acc, stats) {
     stats?.flexRatio,
   );
 
-  const notesWrap = document.getElementById("profileNotesWrap");
-  const notesEl = document.getElementById("profileNotes");
-  if (acc.notes) {
-    notesEl.textContent = acc.notes;
-    notesWrap.style.display = "block";
-  } else {
-    notesWrap.style.display = "none";
-  }
+  renderNotes(acc);
+}
+
+// The Notes tab: the account's notes, or a hint where to add them.
+function renderNotes(acc) {
+  document.getElementById("profileNotes").textContent = acc.notes || "";
+  document.getElementById("profileNotesWrap").style.display = acc.notes ? "block" : "none";
+  document.getElementById("profileNotesEmpty").hidden = !!acc.notes;
 }
 
 function formatRankHistoryLabel(entry) {
@@ -2880,6 +2881,7 @@ function renderCollection(acc) {
   const c = acc.collection;
   if (!wrap) return;
   wrap.hidden = !c || (!c.champions && !c.skins);
+  document.getElementById("profileCollectionEmpty").hidden = !wrap.hidden;
   if (wrap.hidden) return;
   const text = document.getElementById("profileCollectionText");
   text.replaceChildren();
@@ -3086,25 +3088,76 @@ function renderMatchHistory(res) {
   const strip = document.getElementById("profileMatchHistoryStrip");
   const matches = res?.matches;
 
-  if (!Array.isArray(matches) || matches.length === 0) {
+  const none = !Array.isArray(matches) || matches.length === 0;
+  document.getElementById("profileGamesEmpty").hidden = !none;
+  if (none) {
     wrap.style.display = "none";
     strip.innerHTML = "";
     return;
   }
-  wrap.style.display = "block";
+  wrap.style.display = "flex";
   // Matches can come from OP.GG (external), so the icon URL and KDA text are
-  // escaped like any other outside string.
+  // escaped like any other outside string. A row opens the game in the
+  // games dialog.
   strip.innerHTML = matches
-    .slice(0, 5)
+    .slice(0, MATCH_LIST_SIZE)
     .map((m) => {
-      const tip = `${m.win ? "Victory" : "Defeat"}${m.kda ? `, ${m.kda} KDA` : ""}${m.champion ? ` on ${m.champion}` : ""}`;
+      // Queue and time in their own spans, so each is translated on its own.
+      const sub = [m.queue, m.createdAt ? timeAgo(m.createdAt) : ""]
+        .filter(Boolean)
+        .map((t) => `<span>${escapeHtml(t)}</span>`)
+        .join("");
       return `
-        <button type="button" class="match-pill ${m.win ? "win" : "loss"}" data-match-id="${escapeHtml(m.id || "")}" data-tooltip="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}">
-            ${m.championIcon ? `<img src="${escapeHtml(m.championIcon)}" alt="">` : ""}
-        </button>
-    `;
+        <button type="button" class="match-row ${m.win ? "win" : "loss"}" data-match-id="${escapeHtml(m.id || "")}" aria-label="${escapeHtml(I18N.t(m.win ? "Win" : "Loss"))}${m.champion ? `, ${escapeHtml(m.champion)}` : ""}${m.kda ? `, ${escapeHtml(m.kda)}` : ""}">
+            <span class="match-row-result" translate="no" aria-hidden="true">${escapeHtml(I18N.t(m.win ? "Win" : "Loss").charAt(0))}</span>
+            ${m.championIcon ? `<img class="match-row-icon" src="${escapeHtml(m.championIcon)}" alt="">` : '<span class="match-row-icon"></span>'}
+            <span class="match-row-main">
+                <span class="match-row-champ" translate="no">${escapeHtml(m.champion || "")}</span>
+                ${sub ? `<span class="match-row-sub">${sub}</span>` : ""}
+            </span>
+            <span class="match-row-kda">${escapeHtml(m.kda || "")}</span>
+        </button>`;
     })
     .join("");
+}
+
+// ── Panel tabs: Overview, Games, Collection, Notes ─────────────────────────
+// The tab stays as picked when another account is selected. Games and
+// Collection are League only: with Valorant selected the panel shows Overview.
+const MATCH_LIST_SIZE = 8;
+let _profileTab = "overview";
+
+function showProfileTab(tab) {
+  const btn = document.querySelector(`[data-profile-tab="${tab}"]`);
+  if (!btn || getComputedStyle(btn).display === "none") tab = "overview";
+  _profileTab = tab;
+  document.querySelectorAll("[data-profile-tab]").forEach((b) => {
+    const on = b.dataset.profileTab === tab;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    document.getElementById(b.getAttribute("aria-controls")).hidden = !on;
+  });
+}
+
+function initProfileTabs() {
+  const tabs = [...document.querySelectorAll("[data-profile-tab]")];
+  tabs.forEach((b) => b.addEventListener("click", () => showProfileTab(b.dataset.profileTab)));
+  // Arrow keys move between the tabs that are shown (WAI-ARIA tabs pattern).
+  document.querySelector(".profile-tabs")?.addEventListener("keydown", (e) => {
+    const shown = tabs.filter((b) => getComputedStyle(b).display !== "none");
+    const i = shown.indexOf(document.activeElement);
+    if (i < 0) return;
+    let next = null;
+    if (e.key === "ArrowRight") next = shown[(i + 1) % shown.length];
+    else if (e.key === "ArrowLeft") next = shown[(i - 1 + shown.length) % shown.length];
+    else if (e.key === "Home") next = shown[0];
+    else if (e.key === "End") next = shown[shown.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    showProfileTab(next.dataset.profileTab);
+    next.focus();
+  });
+  showProfileTab(_profileTab);
 }
 
 // ── Season review ─────────────────────────────────────────────────────────
@@ -3352,7 +3405,7 @@ function renderChampionStats() {
 
 function initGamesDialog() {
   document.getElementById("profileMatchHistoryStrip")?.addEventListener("click", (e) => {
-    const pill = e.target.closest(".match-pill");
+    const pill = e.target.closest(".match-row");
     const acc = selectedAccount();
     if (pill && acc) openGamesDialog(acc, pill.dataset.matchId || null);
   });
@@ -3388,6 +3441,7 @@ async function selectAccount(username) {
   document.getElementById("accountDetailBody").hidden = false;
   markSelectedRow();
   updateDetailActions(acc);
+  showProfileTab(_profileTab);
 
   // Rank history is a cheap local read (no rate limit / network concerns),
   // so it's always fetched fresh rather than reusing statsCache below.
@@ -3411,6 +3465,7 @@ async function selectAccount(username) {
   // being folded into statsCache — too heavy to run for every card on every
   // render, so it's on-demand here instead (see get-match-history in stats.js).
   document.getElementById("profileMatchHistoryWrap").style.display = "none";
+  document.getElementById("profileGamesEmpty").hidden = false;
   if (acc.riotId && acc.region) {
     window.electronAPI.getMatchHistory(acc.region, acc.riotId).then((res) => {
       if (_profileUsername === username) renderMatchHistory(res);
@@ -3445,11 +3500,7 @@ async function selectAccount(username) {
     ].forEach((id) => {
       document.getElementById(id).textContent = "";
     });
-    const notesEl = document.getElementById("profileNotes");
-    notesEl.textContent = acc.notes || "";
-    document.getElementById("profileNotesWrap").style.display = acc.notes
-      ? "block"
-      : "none";
+    renderNotes(acc);
     if (!acc.riotId || !acc.region) {
       document.getElementById("profileLoading").style.display = "none";
     }

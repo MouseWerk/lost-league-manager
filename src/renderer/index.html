@@ -137,120 +137,130 @@
                                 <button id="profileFavBtn" class="icon-btn fav-toggle" aria-pressed="false" aria-label="Add to favourites" data-tooltip="Add to favourites" data-tooltip-pos="left"><i class="fas fa-star"></i></button>
                             </div>
 
-                            <div class="profile-rank-card is-solo lol-only">
-                                <div class="profile-rank-top">
-                                    <div id="profileSoloEmblem" class="profile-rank-emblem"></div>
-                                    <div id="profileSoloTier" class="profile-rank-tier rank-unranked">Unranked</div>
-                                    <div id="profileSoloLp" class="profile-rank-lp"></div>
-                                </div>
-                                <div class="profile-lp-track"><div id="profileSoloLpBar" class="profile-lp-fill"></div></div>
-                                <div class="profile-rank-label">Solo/Duo<span id="profileSoloRecord" class="profile-rank-record"></span></div>
-                            </div>
-                            <div class="profile-rank-card is-flex lol-only">
-                                <div class="profile-rank-top">
-                                    <div id="profileFlexEmblem" class="profile-rank-emblem"></div>
-                                    <div id="profileFlexTier" class="profile-rank-tier rank-unranked">Unranked</div>
-                                    <div id="profileFlexLp" class="profile-rank-lp"></div>
-                                </div>
-                                <div class="profile-rank-label">Flex<span id="profileFlexRecord" class="profile-rank-record"></span></div>
-                            </div>
-
-                            <!-- Valorant: filled by valorant-view.js from the last sign-in. -->
-                            <div id="valorantPanel" class="val-panel val-only">
-                                <div class="val-rank-card">
-                                    <img id="valRankIcon" class="val-rank-icon" alt="" hidden>
-                                    <div class="val-rank-text">
-                                        <div id="valRankName" class="val-rank-name">Not read yet</div>
-                                        <div id="valRankSub" class="val-rank-sub"></div>
-                                        <div id="valRankWhen" class="val-rank-when"></div>
-                                    </div>
-                                    <button id="valRefreshBtn" type="button" class="icon-btn" data-tooltip="Read again" data-tooltip-pos="left" aria-label="Read Valorant again"><i class="fas fa-rotate" aria-hidden="true"></i></button>
-                                </div>
-                                <div id="valWallet" class="profile-wallet" hidden></div>
-                                <div id="valStoreWrap" class="val-store" hidden>
-                                    <div class="val-head"><span class="val-head-label">Store</span><span id="valStoreWhen" class="val-head-when"></span></div>
-                                    <div id="valStoreGrid" class="val-store-grid"></div>
-                                    <div id="valNightWrap" hidden>
-                                        <div class="val-head"><span class="val-head-label">Night Market</span><span id="valNightWhen" class="val-head-when"></span></div>
-                                        <div id="valNightGrid" class="val-store-grid"></div>
-                                    </div>
-                                </div>
-                                <div id="valMatchesWrap" class="val-matches-wrap" hidden>
-                                    <div class="val-head"><span class="val-head-label">Last games</span></div>
-                                    <div id="valMatches" class="val-matches"></div>
-                                </div>
-                                <div class="val-actions">
-                                    <button id="valLoadoutBtn" type="button" class="secondary-btn"><i class="fas fa-shirt" aria-hidden="true"></i> Loadout</button>
-                                    <button id="valSkinsBtn" type="button" class="link-btn">Skins</button>
-                                </div>
-                                <p id="valHint" class="val-hint"></p>
-                            </div>
-
-                            <div id="profileStatusWrap" class="lol-only profile-status" hidden>
-                                <div id="profileStatusList"></div>
-                            </div>
-
-                            <div id="profileWalletWrap" class="lol-only profile-wallet" hidden>
-                                <span class="profile-wallet-item"><img class="currency-icon" src="assets/currency/blue-essence.png" alt=""> <b id="profileWalletBe"></b> Blue Essence</span>
-                                <span class="profile-wallet-item"><img class="currency-icon" src="assets/currency/rp.png" alt=""> <b id="profileWalletRp"></b> RP</span>
-                                <span id="profileWalletWhen" class="profile-wallet-when"></span>
-                            </div>
-
-                            <div id="profileCollectionWrap" class="lol-only profile-collection" hidden>
-                                <span class="profile-collection-label">Collection</span>
-                                <span id="profileCollectionText" class="profile-collection-text"></span>
-                                <button id="profileCollectionBtn" type="button" class="link-btn">Show all</button>
-                            </div>
-
-                            <div id="profileTodayWrap" class="lol-only profile-today" hidden>
-                                <span class="profile-today-label">Today</span>
-                                <span id="profileTodayLp" class="profile-today-lp"></span>
-                                <span id="profileTodayRecord" class="profile-today-record"></span>
-                            </div>
-
-                            <div id="profileGoalWrap" class="lol-only profile-goal" hidden>
-                                <div class="profile-goal-head">
-                                    <span class="profile-goal-label">Goal</span>
-                                    <span id="profileGoalRank" class="profile-goal-rank"></span>
-                                    <span id="profileGoalLeft" class="profile-goal-left"></span>
-                                </div>
-                                <div class="profile-lp-track"><div id="profileGoalBar" class="profile-lp-fill"></div></div>
-                            </div>
-
-                            <div id="profileRankHistoryWrap" class="profile-rank-history-wrap lol-only" style="display:none">
-                                <div class="profile-rank-history-header">
-                                    <span class="profile-rank-history-label">Rank history</span>
-                                    <span id="profileRankHistoryRange" class="profile-rank-history-range"></span>
-                                    <button id="profileSeasonBtn" type="button" class="link-btn">Season review</button>
-                                </div>
-                                <svg id="profileRankSparkline" class="profile-rank-sparkline" viewBox="0 0 300 48" preserveAspectRatio="none"></svg>
-                            </div>
-
-                            <div id="profileMatchHistoryWrap" class="profile-match-history-wrap lol-only" style="display:none">
-                                <div class="profile-match-history-head">
-                                    <span class="profile-match-history-label">Last games</span>
-                                    <button id="profileGamesBtn" type="button" class="link-btn">All games and champions</button>
-                                </div>
-                                <div id="profileMatchHistoryStrip" class="match-history-strip"></div>
-                            </div>
-
-                            <div id="profileNotesWrap" class="profile-notes-wrap" style="display:none">
-                                <div class="profile-notes-label">Notes</div>
-                                <div id="profileNotes" class="profile-notes" translate="no"></div>
-                            </div>
-
+                            <!-- Play first, then the account's tools: one row of six icons. -->
                             <div class="profile-actions">
                                 <button id="profileLaunchBtn" class="primary-btn profile-play"><i class="fas fa-play" aria-hidden="true"></i> <span id="profileLaunchLabel">Play</span></button>
-                                <!-- Six even tools, icon over label: they never wrap unevenly. -->
                                 <div class="profile-tools">
-                                    <button id="profileCopyUserBtn" class="profile-tool" aria-label="Copy login name" data-tooltip="Copy login name"><i class="fas fa-user" aria-hidden="true"></i><span>Login</span></button>
-                                    <button id="profileCopyPassBtn" class="profile-tool" aria-label="Copy password" data-tooltip="Copy password"><i class="fas fa-key" aria-hidden="true"></i><span>Password</span></button>
-                                    <button id="profileOpggBtn" class="profile-tool"><i class="fas fa-chart-simple" aria-hidden="true"></i><span>OP.GG</span></button>
-                                    <button id="profileSignInBtn" class="profile-tool" data-tooltip="Sign in yourself in the Riot Client; Play then reuses that sign-in"><i class="fas fa-right-to-bracket" aria-hidden="true"></i><span>Sign in</span></button>
-                                    <button id="profileEditBtn" class="profile-tool"><i class="fas fa-pen" aria-hidden="true"></i><span>Edit</span></button>
-                                    <button id="profileDeleteBtn" class="profile-tool is-danger" aria-label="Delete account"><i class="fas fa-trash" aria-hidden="true"></i><span>Delete</span></button>
+                                    <button id="profileCopyUserBtn" class="profile-tool" aria-label="Copy login name" data-tooltip="Copy login name"><i class="fas fa-user" aria-hidden="true"></i></button>
+                                    <button id="profileCopyPassBtn" class="profile-tool" aria-label="Copy password" data-tooltip="Copy password"><i class="fas fa-key" aria-hidden="true"></i></button>
+                                    <button id="profileOpggBtn" class="profile-tool" aria-label="Open OP.GG" data-tooltip="Open OP.GG"><i class="fas fa-chart-simple" aria-hidden="true"></i></button>
+                                    <button id="profileSignInBtn" class="profile-tool" aria-label="Sign in" data-tooltip="Sign in yourself in the Riot Client; Play then reuses that sign-in"><i class="fas fa-right-to-bracket" aria-hidden="true"></i></button>
+                                    <button id="profileEditBtn" class="profile-tool" aria-label="Edit account" data-tooltip="Edit account"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                                    <button id="profileDeleteBtn" class="profile-tool is-danger" aria-label="Delete account" data-tooltip="Delete account" data-tooltip-pos="left"><i class="fas fa-trash" aria-hidden="true"></i></button>
                                 </div>
                                 <p id="profileSignInHint" class="profile-signin-hint"></p>
+                            </div>
+
+                            <!-- Overview, Games, Collection, Notes. Switched by initProfileTabs() in app.js. -->
+                            <div class="profile-tabs" role="tablist" aria-label="Account details">
+                                <button type="button" class="profile-tab" role="tab" id="profileTabBtnOverview" data-profile-tab="overview" aria-controls="profileTabOverview" aria-selected="true">Overview</button>
+                                <button type="button" class="profile-tab lol-only" role="tab" id="profileTabBtnGames" data-profile-tab="games" aria-controls="profileTabGames" aria-selected="false" tabindex="-1">Games</button>
+                                <button type="button" class="profile-tab lol-only" role="tab" id="profileTabBtnCollection" data-profile-tab="collection" aria-controls="profileTabCollection" aria-selected="false" tabindex="-1">Collection</button>
+                                <button type="button" class="profile-tab" role="tab" id="profileTabBtnNotes" data-profile-tab="notes" aria-controls="profileTabNotes" aria-selected="false" tabindex="-1">Notes</button>
+                            </div>
+
+                            <div id="profileTabOverview" class="profile-tab-panel" role="tabpanel" aria-labelledby="profileTabBtnOverview">
+                                <div class="profile-ranks lol-only">
+                                    <div class="profile-rank-card is-solo">
+                                        <div class="profile-rank-label">Solo/Duo<div id="profileSoloEmblem" class="profile-rank-emblem"></div></div>
+                                        <div id="profileSoloTier" class="profile-rank-tier rank-unranked">Unranked</div>
+                                        <div class="profile-rank-sub"><span id="profileSoloLp" class="profile-rank-lp"></span><span id="profileSoloRecord" class="profile-rank-record"></span></div>
+                                        <div class="profile-lp-track"><div id="profileSoloLpBar" class="profile-lp-fill"></div></div>
+                                    </div>
+                                    <div class="profile-rank-card is-flex">
+                                        <div class="profile-rank-label">Flex<div id="profileFlexEmblem" class="profile-rank-emblem"></div></div>
+                                        <div id="profileFlexTier" class="profile-rank-tier rank-unranked">Unranked</div>
+                                        <div class="profile-rank-sub"><span id="profileFlexLp" class="profile-rank-lp"></span><span id="profileFlexRecord" class="profile-rank-record"></span></div>
+                                    </div>
+                                </div>
+
+                                <!-- Valorant: filled by valorant-view.js from the last sign-in. -->
+                                <div id="valorantPanel" class="val-panel val-only">
+                                    <div class="val-rank-card">
+                                        <img id="valRankIcon" class="val-rank-icon" alt="" hidden>
+                                        <div class="val-rank-text">
+                                            <div id="valRankName" class="val-rank-name">Not read yet</div>
+                                            <div id="valRankSub" class="val-rank-sub"></div>
+                                            <div id="valRankWhen" class="val-rank-when"></div>
+                                        </div>
+                                        <button id="valRefreshBtn" type="button" class="icon-btn" data-tooltip="Read again" data-tooltip-pos="left" aria-label="Read Valorant again"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+                                    </div>
+                                    <div id="valWallet" class="profile-wallet" hidden></div>
+                                    <div id="valStoreWrap" class="val-store" hidden>
+                                        <div class="val-head"><span class="val-head-label">Store</span><span id="valStoreWhen" class="val-head-when"></span></div>
+                                        <div id="valStoreGrid" class="val-store-grid"></div>
+                                        <div id="valNightWrap" hidden>
+                                            <div class="val-head"><span class="val-head-label">Night Market</span><span id="valNightWhen" class="val-head-when"></span></div>
+                                            <div id="valNightGrid" class="val-store-grid"></div>
+                                        </div>
+                                    </div>
+                                    <div id="valMatchesWrap" class="val-matches-wrap" hidden>
+                                        <div class="val-head"><span class="val-head-label">Last games</span></div>
+                                        <div id="valMatches" class="val-matches"></div>
+                                    </div>
+                                    <div class="val-actions">
+                                        <button id="valLoadoutBtn" type="button" class="secondary-btn"><i class="fas fa-shirt" aria-hidden="true"></i> Loadout</button>
+                                        <button id="valSkinsBtn" type="button" class="link-btn">Skins</button>
+                                    </div>
+                                    <p id="valHint" class="val-hint"></p>
+                                </div>
+
+                                <div id="profileTodayWrap" class="lol-only profile-today" hidden>
+                                    <span class="profile-today-label">Today</span>
+                                    <span id="profileTodayLp" class="profile-today-lp"></span>
+                                    <span id="profileTodayRecord" class="profile-today-record"></span>
+                                </div>
+
+                                <div id="profileGoalWrap" class="lol-only profile-goal" hidden>
+                                    <div class="profile-goal-head">
+                                        <span class="profile-goal-label">Goal</span>
+                                        <span id="profileGoalRank" class="profile-goal-rank"></span>
+                                        <span id="profileGoalLeft" class="profile-goal-left"></span>
+                                    </div>
+                                    <div class="profile-lp-track"><div id="profileGoalBar" class="profile-lp-fill"></div></div>
+                                </div>
+
+                                <div id="profileStatusWrap" class="lol-only profile-status" hidden>
+                                    <div id="profileStatusList"></div>
+                                </div>
+
+                                <div id="profileRankHistoryWrap" class="profile-rank-history-wrap lol-only" style="display:none">
+                                    <div class="profile-rank-history-header">
+                                        <span class="profile-rank-history-label">Rank history</span>
+                                        <span id="profileRankHistoryRange" class="profile-rank-history-range"></span>
+                                        <button id="profileSeasonBtn" type="button" class="link-btn">Season review</button>
+                                    </div>
+                                    <svg id="profileRankSparkline" class="profile-rank-sparkline" viewBox="0 0 300 48" preserveAspectRatio="none"></svg>
+                                </div>
+
+                                <div id="profileWalletWrap" class="lol-only profile-wallet" hidden>
+                                    <span class="profile-wallet-item"><img class="currency-icon" src="assets/currency/blue-essence.png" alt=""> <b id="profileWalletBe"></b> Blue Essence</span>
+                                    <span class="profile-wallet-item"><img class="currency-icon" src="assets/currency/rp.png" alt=""> <b id="profileWalletRp"></b> RP</span>
+                                    <span id="profileWalletWhen" class="profile-wallet-when"></span>
+                                </div>
+                            </div>
+
+                            <div id="profileTabGames" class="profile-tab-panel lol-only" role="tabpanel" aria-labelledby="profileTabBtnGames" hidden>
+                                <div id="profileMatchHistoryWrap" class="profile-match-history-wrap" style="display:none">
+                                    <div id="profileMatchHistoryStrip" class="match-list"></div>
+                                    <button id="profileGamesBtn" type="button" class="link-btn">All games and champions</button>
+                                </div>
+                                <p id="profileGamesEmpty" class="profile-tab-empty">No recent games found.</p>
+                            </div>
+
+                            <div id="profileTabCollection" class="profile-tab-panel lol-only" role="tabpanel" aria-labelledby="profileTabBtnCollection" hidden>
+                                <div id="profileCollectionWrap" class="profile-collection" hidden>
+                                    <span id="profileCollectionText" class="profile-collection-text"></span>
+                                    <button id="profileCollectionBtn" type="button" class="link-btn">Show all</button>
+                                </div>
+                                <p id="profileCollectionEmpty" class="profile-tab-empty">Nothing read yet. Play this account once and the app lists its champions, skins and shards.</p>
+                            </div>
+
+                            <div id="profileTabNotes" class="profile-tab-panel" role="tabpanel" aria-labelledby="profileTabBtnNotes" hidden>
+                                <div id="profileNotesWrap" class="profile-notes-wrap" style="display:none">
+                                    <div id="profileNotes" class="profile-notes" translate="no"></div>
+                                </div>
+                                <p id="profileNotesEmpty" class="profile-tab-empty">No notes yet. Add some with Edit.</p>
                             </div>
                         </div>
                     </aside>
