@@ -156,6 +156,8 @@
                                 <button type="button" class="profile-tab" role="tab" id="profileTabBtnOverview" data-profile-tab="overview" aria-controls="profileTabOverview" aria-selected="true">Overview</button>
                                 <button type="button" class="profile-tab lol-only" role="tab" id="profileTabBtnGames" data-profile-tab="games" aria-controls="profileTabGames" aria-selected="false" tabindex="-1">Games</button>
                                 <button type="button" class="profile-tab lol-only" role="tab" id="profileTabBtnCollection" data-profile-tab="collection" aria-controls="profileTabCollection" aria-selected="false" tabindex="-1">Collection</button>
+                                <button type="button" class="profile-tab val-only" role="tab" id="profileTabBtnStore" data-profile-tab="store" aria-controls="profileTabStore" aria-selected="false" tabindex="-1">Store</button>
+                                <button type="button" class="profile-tab val-only" role="tab" id="profileTabBtnValGames" data-profile-tab="valgames" aria-controls="profileTabValGames" aria-selected="false" tabindex="-1">Games</button>
                                 <button type="button" class="profile-tab" role="tab" id="profileTabBtnNotes" data-profile-tab="notes" aria-controls="profileTabNotes" aria-selected="false" tabindex="-1">Notes</button>
                             </div>
 
@@ -186,18 +188,6 @@
                                         <button id="valRefreshBtn" type="button" class="icon-btn" data-tooltip="Read again" data-tooltip-pos="left" aria-label="Read Valorant again"><i class="fas fa-rotate" aria-hidden="true"></i></button>
                                     </div>
                                     <div id="valWallet" class="profile-wallet" hidden></div>
-                                    <div id="valStoreWrap" class="val-store" hidden>
-                                        <div class="val-head"><span class="val-head-label">Store</span><span id="valStoreWhen" class="val-head-when"></span></div>
-                                        <div id="valStoreGrid" class="val-store-grid"></div>
-                                        <div id="valNightWrap" hidden>
-                                            <div class="val-head"><span class="val-head-label">Night Market</span><span id="valNightWhen" class="val-head-when"></span></div>
-                                            <div id="valNightGrid" class="val-store-grid"></div>
-                                        </div>
-                                    </div>
-                                    <div id="valMatchesWrap" class="val-matches-wrap" hidden>
-                                        <div class="val-head"><span class="val-head-label">Last games</span></div>
-                                        <div id="valMatches" class="val-matches"></div>
-                                    </div>
                                     <div class="val-actions">
                                         <button id="valLoadoutBtn" type="button" class="secondary-btn"><i class="fas fa-shirt" aria-hidden="true"></i> Loadout</button>
                                         <button id="valSkinsBtn" type="button" class="link-btn">Skins</button>
@@ -254,6 +244,26 @@
                                     <button id="profileCollectionBtn" type="button" class="link-btn">Show all</button>
                                 </div>
                                 <p id="profileCollectionEmpty" class="profile-tab-empty">Nothing read yet. Play this account once and the app lists its champions, skins and shards.</p>
+                            </div>
+
+                            <!-- Valorant: the daily store and Night Market, and the last games. -->
+                            <div id="profileTabStore" class="profile-tab-panel" role="tabpanel" aria-labelledby="profileTabBtnStore" hidden>
+                                <div id="valStoreWrap" class="val-store" hidden>
+                                    <div class="val-head"><span class="val-head-label">Daily store</span><span id="valStoreWhen" class="val-head-when"></span></div>
+                                    <div id="valStoreGrid" class="val-store-grid"></div>
+                                    <div id="valNightWrap" hidden>
+                                        <div class="val-head"><span class="val-head-label">Night Market</span><span id="valNightWhen" class="val-head-when"></span></div>
+                                        <div id="valNightGrid" class="val-store-grid"></div>
+                                    </div>
+                                </div>
+                                <p id="valStoreEmpty" class="profile-tab-empty">The store is read when this account signs in with Valorant selected.</p>
+                            </div>
+
+                            <div id="profileTabValGames" class="profile-tab-panel" role="tabpanel" aria-labelledby="profileTabBtnValGames" hidden>
+                                <div id="valMatchesWrap" class="val-matches-wrap" hidden>
+                                    <div id="valMatches" class="val-matches"></div>
+                                </div>
+                                <p id="valMatchesEmpty" class="profile-tab-empty">No recent games read yet.</p>
                             </div>
 
                             <div id="profileTabNotes" class="profile-tab-panel" role="tabpanel" aria-labelledby="profileTabBtnNotes" hidden>

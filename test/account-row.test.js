@@ -86,7 +86,7 @@ test('the panel comes first with Play, then tabs that each control their panel',
     const body = html.slice(html.indexOf('id="accountDetailBody"'), html.indexOf('</aside>'));
     assert.ok(body.indexOf('id="profileLaunchBtn"') < body.indexOf('role="tablist"'), 'Play above the tabs');
     const tabs = [...body.matchAll(/<button\b[^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-    assert.deepEqual(tabs.map((t) => t.match(/data-profile-tab="(\w+)"/)[1]), ['overview', 'games', 'collection', 'notes']);
+    assert.deepEqual(tabs.map((t) => t.match(/data-profile-tab="(\w+)"/)[1]), ['overview', 'games', 'collection', 'store', 'valgames', 'notes']);
     for (const t of tabs) {
         const id = t.match(/aria-controls="(\w+)"/)[1];
         const tabId = t.match(/ id="(\w+)"/)[1];
@@ -96,6 +96,9 @@ test('the panel comes first with Play, then tabs that each control their panel',
     const panels = Object.fromEntries(body.split('<div id="profileTab').slice(1).map((p) => [p.slice(0, p.indexOf('"')), p]));
     assert.match(panels.Overview, /id="profileSoloTier"[\s\S]*id="valorantPanel"[\s\S]*id="profileWalletWrap"/);
     assert.match(panels.Games, /id="profileMatchHistoryStrip"/);
+    assert.match(panels.Store, /id="valStoreWrap"[\s\S]*id="valNightWrap"/);
+    assert.match(panels.ValGames, /id="valMatchesWrap"/);
+    assert.doesNotMatch(panels.Overview, /id="valStoreWrap"|id="valMatchesWrap"/);
     assert.match(panels.Collection, /id="profileCollectionWrap"/);
     assert.match(panels.Notes, /id="profileNotes"/);
 });
