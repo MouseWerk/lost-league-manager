@@ -56,7 +56,7 @@ const LEAGUE_START_TIMEOUT_MS = 90000;
 const AUTH_POLL_MS = 1000;
 // How long a restored sign-in may take before the password is typed instead,
 // and how long the user has to sign in by hand (Sign in in the account panel).
-const SIGNIN_TIMEOUTS = { saved: 25000, manual: 180000 };
+const SIGNIN_TIMEOUTS = { saved: 25000, starting: 60000, manual: 180000 };
 
 function send(channel, ...args) {
     if (state.mainWindow && !state.mainWindow.isDestroyed()) {
@@ -245,7 +245,7 @@ async function closeClients(names) {
 
 // A request to the Riot Client's local API (port and password from its
 // lockfile). Throws like axios; null when the client is not running.
-async function riotClientRequest(method, endpoint) {
+async function riotClientRequest(method, endpoint, data) {
     let parts;
     try {
         parts = fs.readFileSync(riotClientLockfilePath(), 'utf8').trim().split(':');
@@ -261,6 +261,7 @@ async function riotClientRequest(method, endpoint) {
         auth: { username: 'riot', password },
         httpsAgent: riotClientAgent,
         timeout: 3000,
+        ...(data === undefined ? {} : { data }),
     });
 }
 
@@ -393,11 +394,7 @@ function notify(title, body) {
 }
 
 function showMainWindow() {
-    const win = state.mainWindow;
-    if (!win || win.isDestroyed()) return;
-    win.show();
-    if (win.isMinimized?.()) win.restore();
-    win.focus();
+    require('../windows').showMainWindow();
 }
 
 // Brings the window back for a message the user has to see (minimize on
@@ -522,10 +519,12 @@ async function checkBan(launch) {
 
 // Waits until the Riot Client reports a signed-in player, the launch is
 // cancelled or the time is up. Returns true when signed in.
-async function waitForSignIn(launch, timeoutMs) {
+async function waitForSignIn(launch, timeoutMs, { stopWhenSignedOut = false } = {}) {
     const deadline = Date.now() + timeoutMs;
     while (isCurrent(launch) && Date.now() < deadline) {
-        if (await riotClientAuthState() === 'signed-in') return true;
+        const auth = await riotClientAuthState();
+        if (auth === 'signed-in') return true;
+        if (stopWhenSignedOut && auth === 'signed-out') return false;
         await sleep(AUTH_POLL_MS);
     }
     return false;
@@ -621,6 +620,20 @@ async function signInWithSaved(launch, account, password, riotClientPath, notBef
         return;
     }
     if (!isCurrent(launch)) return;
+    // Still starting or updating itself: that says nothing about the saved
+    // sign-in, so wait on and keep it.
+    if (await riotClientAuthState() !== 'signed-out') {
+        status(launch, 'The Riot Client is still starting...', 60);
+        if (await waitForSignIn(launch, SIGNIN_TIMEOUTS.starting, { stopWhenSignedOut: true })) {
+            await finishSignedIn(launch);
+            return;
+        }
+        if (!isCurrent(launch)) return;
+        if (await riotClientAuthState() !== 'signed-out') {
+            fail(launch, 'The Riot Client did not finish starting. Try again once it is open.', 'needs-action');
+            return;
+        }
+    }
     riotSessions.forgetSignIn(launch.username);
     if (!password) {
         fail(launch, 'The saved sign-in expired. Click Sign in in the account panel, or save the password for this account.', 'needs-action');
@@ -817,6 +830,17 @@ async function executeAccountLaunch(username, opts = {}) {
                 riotSessions.captureSignIn(session.username);
             }
         }
+        // Launching closes Valorant too: ask during a match or agent select,
+        // or when the Riot Client does not say where the player is.
+        if (!opts.confirmed && await valorantRunning()) {
+            const loop = await require('../services/valorant').valorantLoopState();
+            if (!isCurrent(launch)) return CANCELLED;
+            if (loop !== 'MENUS') {
+                activeLaunch = null;
+                return { success: false, needsConfirm: true, message: 'Valorant is running. Launching another account closes it.' };
+            }
+        }
+        if (!isCurrent(launch)) return CANCELLED;
 
         updateAccounts((fresh) => {
             const current = fresh.find(a => sameUsername(a.username, account.username));

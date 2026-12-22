@@ -5,6 +5,7 @@ let previousView = "accountsView";
 let champListCache = null; // loaded once, reused
 let isLaunching = false;
 let lastLaunchedUsername = null;
+let _lastLaunchOptions; // { manual, confirmed } of that launch, for Try Again
 // Bumped on every launchAccount() call and on cancel — lets a stale in-flight
 // launch promise recognize it's been superseded (by Cancel, or by launching a
 // different account) and skip applying its result.
@@ -52,6 +53,33 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.16.0": [
+    {
+      icon: "fas fa-play",
+      title: "Queue from the app",
+      body: "Live has a Play panel: open a lobby, choose your roles, find a match and play again. A found match can be declined, and auto-accept can wait a few seconds (Settings > Automation).",
+    },
+    {
+      icon: "fas fa-users",
+      title: "Know who you play with",
+      body: "Recent form, main role and groups of every player whose name the game shows. Add your own notes about players and see how often you have met. Notes stay on your PC.",
+    },
+    {
+      icon: "fas fa-chess",
+      title: "Help in champion select",
+      body: "Strong picks for your lane, counters and ban suggestions, summoner spells set with the build, and a notification when it is your turn if you switch it on.",
+    },
+    {
+      icon: "fas fa-screwdriver-wrench",
+      title: "A bigger Tools page",
+      body: "Fix the client, back up or lock your game settings, test your ping, clean up old files and spare loot, and look up any player.",
+    },
+    {
+      icon: "fas fa-bug",
+      title: "Many fixes",
+      body: "Correct LP from Master up, the right account on Live after switching, remakes no longer count as losses, and a more reliable rune import.",
+    },
+  ],
   "1.15.0": [
     {
       icon: "fas fa-table-columns",
@@ -400,7 +428,6 @@ const {
   weeklySummary,
   rankChart,
   scoreLabel,
-  ladderScore,
   lobbyMemberLabel,
   normalizeLoginStatus,
   needsLaunchAttention,
@@ -499,6 +526,7 @@ function requestCardStats(acc, delay) {
         cacheStats(acc2, stats);
         const card = findAccountCard(username);
         if (card) applyStatsToCard(card, stats);
+        refreshDetailHistory(acc2);
         if (currentSort === "rank") scheduleRankResort();
       })
       .catch((err) => {
@@ -819,6 +847,29 @@ async function initVaultSettings(config) {
 // ── Theme (Settings > Appearance) ───────────────────────────────────────
 // The main process applies it through nativeTheme, which every window's
 // prefers-color-scheme follows, so the page needs no class of its own.
+// The top bar gives up space step by step (padding, the name, the switch's
+// label) when the layout, language or interface size makes it too wide, so
+// the window buttons always stay inside.
+const TOPBAR_STEPS = 3;
+function fitTopbar() {
+  const bar = document.querySelector(".topbar");
+  const nav = bar?.querySelector(".nav-links");
+  if (!nav) return;
+  for (let step = 0; step <= TOPBAR_STEPS; step++) {
+    bar.dataset.tight = String(step);
+    if (bar.scrollWidth <= bar.clientWidth && nav.scrollWidth <= nav.clientWidth) return;
+  }
+}
+
+function initTopbar() {
+  const bar = document.querySelector(".topbar");
+  if (!bar || typeof ResizeObserver === "undefined") return;
+  const watch = new ResizeObserver(() => requestAnimationFrame(fitTopbar));
+  for (const el of [bar, ...bar.querySelectorAll(".nav-btn, .auto-accept-control")]) watch.observe(el);
+  document.fonts?.ready.then(fitTopbar);
+  fitTopbar();
+}
+
 function initThemeSettings(config) {
   const radios = document.querySelectorAll('input[name="theme"]');
   let current = ["system", "light", "dark"].includes(config.theme) ? config.theme : "system";
@@ -914,7 +965,7 @@ function initRiotApiKeySettings(config) {
       return;
     }
     saveBtn.disabled = true;
-    const res = await store(key);
+    const res = await store(key).catch(asFailure);
     saveBtn.disabled = false;
     if (!res?.success) {
       showToast(res?.message || "Could not save the API key", "error");
@@ -1252,6 +1303,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // --launch= begins as soon as the page has loaded.
   // Account info sent when a launch begins (window, tray, jump list).
   window.electronAPI.onLaunchAccountInfo((info) => {
+    document.getElementById("launchAccLabel").setAttribute("translate", "no"); // the user's own name for it
     document.getElementById("launchAccLabel").textContent = info.label;
     document.getElementById("launchAccMeta").textContent = [
       info.region,
@@ -1274,11 +1326,33 @@ document.addEventListener("DOMContentLoaded", async () => {
   window.electronAPI.onActiveAccountDetected((username) =>
     setActiveAccount(username || null),
   );
+  window.electronAPI.onOverlaySettings?.((s) => {
+    document.getElementById("overlayShowRankedToggle").checked = s.showRanked;
+    document.getElementById("overlayShowBuildsToggle").checked = s.showBuilds;
+  });
 
   // Version
   const version = await window.electronAPI.getVersion();
   const versionEl = document.getElementById("appVersion");
   if (versionEl) versionEl.textContent = version;
+
+  // LCU connect / disconnect. Registered before the vault unlock is awaited:
+  // the main process says "connected" once, also while the vault is locked.
+  window.electronAPI.onLcuConnected(() => {
+    lcuConnected = true;
+    document.getElementById("quickAddClientBtn").style.display = "";
+    document.getElementById("lcuNavDot").classList.add("visible");
+    document.getElementById("obClientBtn").hidden = false;
+    loadLiveView();
+  });
+  window.electronAPI.onLcuDisconnected(() => {
+    lcuConnected = false;
+    document.getElementById("quickAddClientBtn").style.display = "none";
+    document.getElementById("lcuNavDot").classList.remove("visible");
+    document.getElementById("obClientBtn").hidden = true;
+    setLcuOffline();
+    setActiveAccount(null); // nobody is signed in without a client
+  });
 
   try {
     // Load config
@@ -1323,11 +1397,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const autoAcceptToggle = document.getElementById("autoAcceptToggle");
     if (autoAcceptToggle) {
       autoAcceptToggle.checked = config.autoAccept || false;
-      autoAcceptToggle.addEventListener("change", async (e) => {
-        await window.electronAPI.setConfig({ autoAccept: e.target.checked });
-        const s = document.getElementById("autoAcceptSettingsToggle");
-        if (s) s.checked = e.target.checked;
-      });
+      autoAcceptToggle.addEventListener("change", (e) => saveAutoAccept(e.target.checked));
     }
 
     // Initialize all Settings toggles
@@ -1369,6 +1439,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
     bindSettingToggle("toastOnQueuePopToggle", "toastOnQueuePop", true);
     bindSettingToggle("autoImportBuildToggle", "autoImportBuild", false);
+    bindSettingToggle("autoImportSpellsToggle", "autoImportSpells", false);
+    bindSettingToggle("turnAlertsToggle", "turnAlerts", false);
+    initAcceptDelay(config);
     bindSettingToggle("discordRpcEnabledToggle", "discordRpcEnabled", true);
     bindSettingToggle("discordShowDetailsToggle", "discordShowDetails", true);
 
@@ -1390,6 +1463,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     initThemeSettings(config);
+    initTopbar();
     initDensitySettings(config);
     initSettingsNav();
 
@@ -1402,10 +1476,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     );
     if (autoAcceptSettings) {
       autoAcceptSettings.checked = config.autoAccept || false;
-      autoAcceptSettings.addEventListener("change", async (e) => {
-        await window.electronAPI.setConfig({ autoAccept: e.target.checked });
-        if (autoAcceptToggle) autoAcceptToggle.checked = e.target.checked;
-      });
+      autoAcceptSettings.addEventListener("change", (e) => saveAutoAccept(e.target.checked));
     }
 
     document
@@ -1502,32 +1573,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     console.error("Initialization error:", err);
   }
 
-  // LCU connect / disconnect
-  window.electronAPI.onLcuConnected(() => {
-    lcuConnected = true;
-    document.getElementById("quickAddClientBtn").style.display = "";
-    document.getElementById("lcuNavDot").classList.add("visible");
-    loadLiveView();
-  });
-  window.electronAPI.onLcuDisconnected(() => {
-    lcuConnected = false;
-    document.getElementById("quickAddClientBtn").style.display = "none";
-    document.getElementById("lcuNavDot").classList.remove("visible");
-    setLcuOffline();
-    setActiveAccount(null); // nobody is signed in without a client
-  });
   window.electronAPI.onLcuGameflow(handleGameflowEvent);
   // Champion select changes (a player joins, swaps): refresh the lobby check.
   window.electronAPI.onChampSelectUpdate?.((session) => {
     const me = (session?.myTeam || []).find((m) => m.cellId === session?.localPlayerCellId);
     const champ = me?.championId || me?.championPickIntent || 0;
-    const enemyKey = (session?.theirTeam || []).map((m) => m.championId || 0).join(",");
+    const enemyKey = `${me?.assignedPosition || ""}|${(session?.theirTeam || []).map((m) => m.championId || 0).join(",")}`;
+    if (enemyKey.split("|")[0] !== _enemyKey.split("|")[0]) _buildPosition = null; // swapped roles
     if ((champ !== _buildChampion || enemyKey !== _enemyKey) && currentView === "liveView") {
       if (champ !== _buildChampion) _buildPosition = null;
       _buildChampion = champ;
       _enemyKey = enemyKey;
       clearTimeout(_buildTimer);
       _buildTimer = setTimeout(loadChampBuild, 600);
+    }
+    // Bans and locked picks change what is still open.
+    const draftKey = `${champ}|${enemyKey}|${(session?.actions || []).flat().filter((a) => a.completed).map((a) => a.championId).join(",")}`;
+    if (draftKey !== _draftKey && currentView === "liveView") {
+      _draftKey = draftKey;
+      clearTimeout(_draftTimer);
+      _draftTimer = setTimeout(loadDraftHelp, 700);
     }
     const key = (session?.myTeam || []).map((m) => `${m.cellId}:${m.puuid || ""}`).join(",");
     if (key !== _lobbyCheckTeamKey && currentView === "liveView") {
@@ -1536,6 +1601,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       _lobbyCheckTimer = setTimeout(loadLobbyCheck, 1200);
     }
   });
+  window.electronAPI.onGameProgress?.(renderGameProgress);
   document.getElementById("ovPlayersOpgg").addEventListener("click", () => {
     const ids = _lobbyCheck?.players?.filter((p) => !p.hidden && p.tagLine).map((p) => `${p.gameName}#${p.tagLine}`) || [];
     window.electronAPI.openOpggMultisearch(_lobbyCheck?.region, ids).then((res) => {
@@ -1564,6 +1630,17 @@ document.addEventListener("DOMContentLoaded", async () => {
       showToast("Queue dodged", "info");
     } else {
       showToast(res?.message || "Failed to dodge queue", "error");
+    }
+  });
+  document.getElementById("ovDeclineBtn").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await window.electronAPI.declineMatch();
+      if (res.success) showToast("Match declined", "info");
+      else showToast(res.message, "error");
+    } finally {
+      btn.disabled = false;
     }
   });
   document
@@ -1664,8 +1741,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Retry Launch
   document.getElementById("retryLaunchBtn").addEventListener("click", () => {
+    // A launch from the tray has no options here; one from this window keeps
+    // its own (Sign in, "Launch anyway").
     const username = _launchInfoUsername || lastLaunchedUsername;
-    if (username) launchAccount(username);
+    if (username) launchAccount(username, username === lastLaunchedUsername ? _lastLaunchOptions : undefined);
   });
 
   document.getElementById("patchNotesBtn").addEventListener("click", (e) => {
@@ -1678,7 +1757,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     .addEventListener("click", async (e) => {
       const btn = e.target.closest("button");
       btn.disabled = true;
-      const res = await window.electronAPI.launchLeagueClient();
+      const res = await window.electronAPI.launchLeagueClient().catch(asFailure);
       btn.disabled = false;
       if (!res.success)
         showToast(res.message || "Failed to launch League", "error");
@@ -1697,6 +1776,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (confirm) {
         const res = await window.electronAPI.fixClient();
         if (res.success) showToast("Client processes killed!", "success");
+        else showToast(res.message || "Could not close the clients", "error");
       }
     });
 
@@ -1705,7 +1785,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     .addEventListener("click", async (e) => {
       const btn = e.target;
       btn.disabled = true;
-      const res = await window.electronAPI.repairClient();
+      const res = await window.electronAPI.repairClient().catch(asFailure);
       btn.disabled = false;
       if (res.success) {
         showToast(
@@ -1731,7 +1811,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!ok) return;
       const btn = e.target;
       btn.disabled = true;
-      const res = await window.electronAPI.clearClientCache();
+      const res = await window.electronAPI.clearClientCache().catch(asFailure);
       btn.disabled = false;
       if (res.success) {
         showToast(
@@ -1868,7 +1948,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         filters: [{ name: "Executables", extensions: ["exe"] }],
         properties: ["openFile"],
       });
-      if (!result.canceled && result.filePaths.length > 0) {
+      if (result && !result.canceled && result.filePaths?.length > 0) {
         const newPath = result.filePaths[0];
         const res = await window.electronAPI.setConfig({ lolPath: newPath });
         if (res.success) {
@@ -1945,6 +2025,21 @@ function showView(viewId) {
 /**
  * Shows a premium toast notification
  */
+// A backend call that broke, as the same answer as one that failed.
+const asFailure = (e) => ({ success: false, message: e?.message || "Something went wrong" });
+
+// A click whose call broke with nobody handling it did nothing at all. Say so;
+// background work that fails stays in the console.
+const CLICK_WINDOW_MS = 5000;
+let _lastClickAt = -Infinity;
+window.addEventListener("pointerdown", () => { _lastClickAt = performance.now(); }, true);
+window.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") _lastClickAt = performance.now(); }, true);
+window.addEventListener("unhandledrejection", () => {
+  if (performance.now() - _lastClickAt > CLICK_WINDOW_MS) return;
+  _lastClickAt = -Infinity; // once per click
+  showToast("Something went wrong. Please try again.", "error");
+});
+
 function showToast(message, type = "info") {
   const container = document.getElementById("toastContainer");
   const toast = document.createElement("div");
@@ -2032,8 +2127,42 @@ function openOnboarding(config) {
   document.getElementById("obQueueToast").checked = config.toastOnQueuePop !== false;
   document.getElementById("obStartWithWindows").checked = !!config.startWithWindows;
   renderObPath(config);
+  document.getElementById("obRiotId").oninput = forgetObProfile;
+  document.getElementById("obRegion").onchange = forgetObProfile;
   openLayer(box, { onEscape: () => finishOnboarding(false) });
   showObStep(0);
+}
+
+// Auto-accept has a switch in the top bar and one in Settings.
+function showAutoAccept(on) {
+  for (const id of ["autoAcceptToggle", "autoAcceptSettingsToggle"]) {
+    const el = document.getElementById(id);
+    if (el) el.checked = on;
+  }
+}
+
+function initAcceptDelay(config) {
+  const select = document.getElementById("autoAcceptDelaySelect");
+  let saved = String(config.autoAcceptDelay || 0);
+  select.value = saved;
+  select.addEventListener("change", async () => {
+    const res = await window.electronAPI
+      .setConfig({ autoAcceptDelay: Number(select.value) })
+      .catch((e) => ({ success: false, message: e.message }));
+    if (res?.success === false) {
+      select.value = saved;
+      showToast(res.message || "Could not save the setting", "error");
+    } else saved = select.value;
+  });
+}
+
+async function saveAutoAccept(on) {
+  const res = await window.electronAPI
+    .setConfig({ autoAccept: on })
+    .catch((e) => ({ success: false, message: e.message }));
+  const failed = res && res.success === false;
+  showAutoAccept(failed ? !on : on);
+  if (failed) showToast(res.message || "Could not save the setting", "error");
 }
 
 async function finishOnboarding(applySettings) {
@@ -2046,14 +2175,19 @@ async function finishOnboarding(applySettings) {
   }
   await window.electronAPI.setConfig(patch).catch(() => null);
   if (applySettings) {
-    const toggle = document.getElementById("autoAcceptToggle");
-    if (toggle) toggle.checked = patch.autoAccept;
+    showAutoAccept(patch.autoAccept);
     ["toastOnQueuePop", "startWithWindows"].forEach((k) => {
       const el = document.getElementById(`${k}Toggle`);
       if (el) el.checked = patch[k];
     });
   }
   closeLayer(box);
+}
+
+// Edited after Find: the player found no longer goes with the input.
+function forgetObProfile() {
+  _obProfile = null;
+  document.getElementById("obFound").hidden = true;
 }
 
 function renderObFound(p) {
@@ -2298,7 +2432,8 @@ function showConfirm(title, message, type = "info", confirmLabel = "Confirm") {
 
 /**
  * In-app form dialog (passwords, passphrases). fields: [{ name, label,
- * type = "password", autocomplete }]. onSubmit(values) may return an error
+ * type = "password", autocomplete, value, maxLength, options: [[value, text]]
+ * for a select }]. onSubmit(values) may return an error
  * text (the dialog stays open and shows it) or nothing (the dialog closes).
  * Resolves with the values, or null when cancelled. Values are never trimmed.
  */
@@ -2337,13 +2472,21 @@ function showFormDialog({
       const label = document.createElement("label");
       label.htmlFor = `formDialogField${i}`;
       label.textContent = f.label;
-      const input = document.createElement("input");
+      const input = document.createElement(f.options ? "select" : "input");
       input.id = label.htmlFor;
-      input.type = f.type || "password";
-      input.autocomplete = f.autocomplete || "off";
-      input.spellcheck = false;
+      if (f.options) {
+        input.className = "form-control";
+        for (const [value, text] of f.options) input.add(new Option(text, value));
+      } else {
+        input.type = f.type || "password";
+        input.autocomplete = f.autocomplete || "off";
+        input.spellcheck = false;
+        if (f.maxLength) input.maxLength = f.maxLength;
+      }
+      if (f.value != null) input.value = f.value;
       group.append(label, input);
       fieldsEl.appendChild(group);
+      if (f.options) window.enhanceSelect?.(input);
       return input;
     });
 
@@ -2413,6 +2556,7 @@ function renderAccounts() {
   if (_dragUsername) endDrag();
 
   const listEl = document.getElementById("accountsList");
+  const focused = focusedInList(listEl);
   listEl.innerHTML = "";
 
   const countEl = document.getElementById("accountCount");
@@ -2476,6 +2620,24 @@ function renderAccounts() {
     }
   }
   ensureSelection(filtered);
+  restoreListFocus(listEl, focused);
+}
+
+// The list is rebuilt when ranks or a status arrive: whoever moves through it
+// with the keyboard stays on the same control of the same account.
+const LIST_CONTROLS = 'button, input, select, a[href], [tabindex]:not([tabindex="-1"])';
+function focusedInList(listEl) {
+  const el = document.activeElement;
+  const card = el && listEl.contains(el) ? el.closest(".account-card") : null;
+  if (!card) return null;
+  return { username: card.dataset.username, index: [...card.querySelectorAll(LIST_CONTROLS)].indexOf(el) };
+}
+
+function restoreListFocus(listEl, focused) {
+  if (!focused) return;
+  const card = [...listEl.querySelectorAll(".account-card")].find((c) => c.dataset.username === focused.username);
+  const target = card && (focused.index < 0 ? card : card.querySelectorAll(LIST_CONTROLS)[focused.index] || card);
+  target?.focus({ preventScroll: true });
 }
 
 // Stats arrive one card at a time; re-sorting by rank after each one used to
@@ -2492,7 +2654,7 @@ function applyStatsToCard(cardEl, stats) {
   const acc = allAccounts.find((a) => a.username === cardEl.dataset.username);
   // Decay estimates need the tier, which arrives here.
   const statusEl = cardEl.querySelector(".status-badges");
-  if (statusEl && acc) statusEl.innerHTML = statusWarnings(acc.status, stats?.tier, Date.now()).map(warningBadge).join("");
+  if (statusEl && acc) statusEl.innerHTML = statusWarnings({ ...(acc.status || {}), ban: effectiveBan(acc) }, stats?.tier, Date.now()).map(warningBadge).join("");
 
   const rankEl = cardEl.querySelector(".rank");
   if (rankEl && !acc?.customRank && currentGame() !== "valorant") {
@@ -2724,6 +2886,7 @@ function pickedAccounts() {
   return allAccounts.filter((a) => bulkPicked.has(a.username));
 }
 
+const MAX_TAGS = 8; // as in ipc/accounts.js
 async function bulkAddTag() {
   const values = await showFormDialog({
     title: "Add a tag",
@@ -2735,12 +2898,17 @@ async function bulkAddTag() {
   if (!values) return;
   const add = parseTags(values.tag);
   let failed = 0;
+  let full = 0;
   for (const acc of pickedAccounts()) {
+    const tags = new Map([...parseTags(acc.tags), ...add].reverse().map((t) => [t.toLowerCase(), t]));
+    if (tags.size > MAX_TAGS) { full++; continue; }
     const res = await window.electronAPI.updateAccount({ username: acc.username, tags: [...parseTags(acc.tags), ...add].join(", ") }).catch(() => null);
     if (!res || res.success === false) failed++;
   }
   await loadAccounts();
-  showToast(failed ? `${plural(failed, "account")} could not be tagged` : `Tag added to ${plural(bulkPicked.size, "account")}`, failed ? "error" : "success");
+  if (full) showToast(`${plural(full, "account")} not tagged: ${MAX_TAGS} tags is the limit`, "error");
+  const done = bulkPicked.size - full;
+  if (failed || done > 0) showToast(failed ? `${plural(failed, "account")} could not be tagged` : `Tag added to ${plural(done, "account")}`, failed ? "error" : "success");
 }
 
 async function bulkRefresh() {
@@ -2825,7 +2993,7 @@ function renderStatus(acc) {
     row.className = `profile-status-row${w.urgent ? " is-urgent" : ""}`;
     row.innerHTML = `<i class="fas ${escapeHtml(WARNING_ICONS[w.kind])}" aria-hidden="true"></i><span></span>`;
     row.querySelector("span").textContent = w.until
-      ? `Suspended until ${new Date(w.until).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}, ${w.short.replace(/^Banned /, "")} left`
+      ? `Suspended until ${new Date(w.until).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).replace(",", "")}, ${w.short.replace(/^Banned /, "")} left`
       : w.text;
     list.appendChild(row);
   }
@@ -3190,13 +3358,16 @@ function seasonTile(label, value, sub = "", tier = "") {
   return `<div class="season-tile"><div class="season-tile-label">${escapeHtml(label)}</div><div class="season-tile-value ${escapeHtml(tierClass(tier))}">${emblem}${escapeHtml(value)}</div>${sub ? `<div class="season-tile-sub">${escapeHtml(sub)}</div>` : ""}</div>`;
 }
 
+let _seasonGen = 0;
 async function openSeasonReview(acc) {
   if (!acc?.riotId) return;
+  const gen = ++_seasonGen;
   document.getElementById("seasonAccount").textContent = acc.label || acc.riotId;
   const body = document.getElementById("seasonBody");
   body.innerHTML = '<p class="season-note">Loading the season...</p>';
   openLayer(document.getElementById("seasonModal"), { onEscape: closeSeasonReview });
   const r = await window.electronAPI.getSeasonReview(acc.region, acc.riotId).catch(() => null);
+  if (gen !== _seasonGen) return; // opened for another account meanwhile
   if (!r) {
     body.innerHTML = '<p class="season-note">The season could not be loaded.</p>';
     return;
@@ -3456,10 +3627,26 @@ function initGamesDialog() {
 // Shows one account in the panel beside the list: rank, history, recent
 // games and its actions. Rank history, recent games and stale stats are
 // fetched here, on selection, not for every row.
+// The rank line, today's LP and the goal of the open account. Fetching stats
+// records a new rank, so this also runs after that.
+function refreshDetailHistory(acc) {
+  if (!acc.riotId || _profileUsername !== acc.username) return;
+  const key = detailKey(acc);
+  window.electronAPI.getRankHistory(acc.riotId).then((history) => {
+    if (_profileUsername !== acc.username || _detailKey !== key) return;
+    _detailHistory = history || [];
+    renderRankSparkline(_detailHistory);
+    renderToday(_detailHistory);
+    renderGoal(allAccounts.find((a) => a.username === acc.username) || acc, _detailHistory);
+  }).catch(() => {});
+}
+
 async function selectAccount(username) {
   _profileUsername = username;
   const acc = allAccounts.find((a) => a.username === username);
   if (!acc) return;
+  _detailKey = detailKey(acc);
+  _detailHistory = [];
 
   document.getElementById("accountDetailEmpty").hidden = true;
   document.getElementById("accountDetailBody").hidden = false;
@@ -3481,14 +3668,7 @@ async function selectAccount(username) {
   renderWallet(acc);
   renderCollection(acc);
   renderValorantPanel(acc);
-  if (acc.riotId) {
-    window.electronAPI.getRankHistory(acc.riotId).then((history) => {
-      if (_profileUsername !== username) return;
-      renderRankSparkline(history);
-      renderToday(history);
-      renderGoal(acc, history);
-    });
-  }
+  refreshDetailHistory(acc);
 
   // Match history hits the Riot API fresh every open (6 requests) rather than
   // being folded into statsCache — too heavy to run for every card on every
@@ -3544,6 +3724,7 @@ async function selectAccount(username) {
       if (stats && current && statsKey(current) === key) {
         cacheStats(current, stats);
         if (_profileUsername === username) populateProfileModal(current, stats);
+        refreshDetailHistory(current);
       }
     } catch {
       /* keep what is shown */
@@ -3631,7 +3812,7 @@ function createAccountCard(account) {
   }
   const regionEl = card.querySelector(".card-region");
   if (region) regionEl.textContent = region;
-  else regionEl.remove();
+  else regionEl.style.visibility = "hidden"; // keeps its column
   card.querySelector(".card-rank").textContent = rankDisplay;
   card.setAttribute("aria-label", label);
   card.querySelector(".play-btn").setAttribute("aria-label", `Play as ${label}`);
@@ -3650,7 +3831,8 @@ function createAccountCard(account) {
     if (e.target !== card) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      selectAccount(account.username);
+      if (bulkMode) toggleBulkPick(account.username);
+      else selectAccount(account.username);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const next = e.key === "ArrowDown" ? card.nextElementSibling : card.previousElementSibling;
@@ -3816,7 +3998,7 @@ function overviewAccountCard(r, seriesIndex, from) {
     <button type="button" class="ov-account" data-username="${escapeHtml(r.acc.username)}">
         <span class="ov-account-head">
             <span class="ov-account-emblem" data-tier="${escapeHtml(tier)}"></span>
-            <span class="ov-account-name" translate="no"><b>${dot}${escapeHtml(r.acc.label || r.acc.username)}</b><span>${escapeHtml(r.acc.riotId || "")}</span></span>
+            <span class="ov-account-name" translate="no"><b>${dot}<span class="ov-account-label">${escapeHtml(r.acc.label || r.acc.username)}</span></b><span>${escapeHtml(r.acc.riotId || "")}</span></span>
         </span>
         <span class="ov-account-rank ${escapeHtml(tierClass(tierWord))}"><b>${escapeHtml(tier || "Unranked")}</b>${rankLp ? `<span>${escapeHtml(rankLp)}</span>` : ""}</span>
         <span class="ov-spark-wrap ${escapeHtml(tierClass(tierWord))}">${overviewSpark(r.history, from)}</span>
@@ -3824,8 +4006,6 @@ function overviewAccountCard(r, seriesIndex, from) {
         ${goal}
     </button>`;
 }
-
-const ATTENTION_ICONS = { ban: "fa-gavel", restriction: "fa-ban", decay: "fa-hourglass-half", inactive: "fa-moon" };
 
 async function renderOverview() {
   const now = Date.now();
@@ -3835,7 +4015,8 @@ async function renderOverview() {
   // Summary band
   const t = overviewTotals(rows);
   document.getElementById("overviewSub").textContent =
-    `The last seven days of ${plural(rows.length, "account")}.`;
+    rows.length ? `The last seven days of ${plural(rows.length, "account")}.` : "The last seven days of all your accounts.";
+  document.getElementById("overviewNoAccounts").hidden = rows.length > 0;
   const beIcon = '<img class="currency-icon" src="assets/currency/blue-essence.png" alt="">';
   document.getElementById("overviewSummary").innerHTML =
     summaryCell("Ranked games", escapeHtml(String(t.games)), t.games ? `${t.wins} won, ${t.losses} lost` : "solo/duo, this week") +
@@ -3850,8 +4031,8 @@ async function renderOverview() {
     ? attention
         .map((a) => `
         <button type="button" class="ov-attention-item${a.urgent ? " is-urgent" : ""}" data-username="${escapeHtml(a.username)}">
-            <i class="fas ${escapeHtml(ATTENTION_ICONS[a.kind] || "fa-circle-info")}" aria-hidden="true"></i>
-            <span><b>${escapeHtml(a.name)}</b>${a.items.map((i) => `<span class="${i.urgent ? "is-urgent" : ""}">${escapeHtml(i.text)}</span>`).join("")}</span>
+            <i class="fas ${escapeHtml(WARNING_ICONS[a.kind] || "fa-circle-info")}" aria-hidden="true"></i>
+            <span><b translate="no">${escapeHtml(a.name)}</b>${a.items.map((i) => `<span class="${i.urgent ? "is-urgent" : ""}">${escapeHtml(i.text)}</span>`).join("")}</span>
         </button>`)
         .join("")
     : '<p class="ov-attention-empty"><i class="fas fa-check" aria-hidden="true"></i> Nothing needs attention: no bans, decay or restrictions.</p>';
@@ -3883,7 +4064,7 @@ async function renderOverview() {
     wrap.appendChild(label);
   }
   document.getElementById("overviewLegend").innerHTML = charted
-    .map((r, i) => `<span class="overview-legend-item"><i class="series-dot series-${i + 1}"></i>${escapeHtml(r.acc.label || r.acc.riotId || r.acc.username)}</span>`)
+    .map((r, i) => `<span class="overview-legend-item"><i class="series-dot series-${i + 1}"></i><span translate="no">${escapeHtml(r.acc.label || r.acc.riotId || r.acc.username)}</span></span>`)
     .join("");
   _overview = { chart, rows: charted, from, now, box };
 
@@ -3911,7 +4092,7 @@ function overviewHover(e) {
   const lines = _overview.chart.series.map((s) => {
     const at = s.points.filter((p) => p.ts <= ts).pop() || s.points[0];
     const acc = _overview.rows[s.key].acc;
-    return `<div class="overview-tip-row"><i class="series-dot series-${s.key + 1}"></i><span translate="no">${escapeHtml(acc.label || acc.username)}</span><b>${escapeHtml(scoreLabel(at.score))}</b></div>`;
+    return `<div class="overview-tip-row"><i class="series-dot series-${s.key + 1}"></i><span translate="no">${escapeHtml(acc.label || acc.username)}</span><b>${escapeHtml(scoreLabel(at.score, at.tier))}</b></div>`;
   });
   tip.innerHTML = `<div class="overview-tip-date">${escapeHtml(new Date(ts).toLocaleDateString())}</div>${lines.join("")}`;
   tip.hidden = false;
@@ -3936,6 +4117,8 @@ function initOverview() {
     currentQuery = "";
     const search = document.getElementById("accountSearch");
     if (search) search.value = "";
+    const clear = document.getElementById("searchClearBtn");
+    if (clear) clear.style.display = "none";
     document.querySelector('.nav-btn[data-view="accountsView"]')?.click();
     renderAccounts();
     selectAccount(row.dataset.username);
@@ -3982,11 +4165,33 @@ function ensureSelection(visible) {
     selectAccount(pick.username);
     return;
   }
-  // Same account: refresh label, notes and actions without refetching.
+  // Another Riot ID or server: a different player's games and history.
+  if (detailKey(current) !== _detailKey) {
+    selectAccount(current.username);
+    return;
+  }
+  // Same account: refresh what an edit or a new status can change, without
+  // refetching games.
   markSelectedRow();
   updateDetailActions(current);
+  renderGoal(current, _detailHistory);
+  renderStatus(current);
+  renderWallet(current);
+  renderCollection(current);
+  renderValorantPanel(current);
   const cached = getCachedStats(current);
   if (cached) populateProfileModal(current, cached);
+  else {
+    document.getElementById("profileLabel").textContent = current.label || current.username;
+    document.getElementById("profileMeta").textContent = detailMeta(current);
+  }
+}
+
+// What the open account panel was loaded for, and its rank history.
+let _detailKey = "";
+let _detailHistory = [];
+function detailKey(acc) {
+  return `${acc.username}|${acc.riotId || ""}|${acc.region || ""}`.toLowerCase();
 }
 
 function detailMeta(acc) {
@@ -4042,8 +4247,7 @@ function initAccountDetail() {
   on("profileCopyUserBtn", (e) => {
     const acc = selectedAccount();
     if (!acc) return;
-    navigator.clipboard.writeText(acc.username);
-    flashCopied(e.currentTarget);
+    copyText(acc.username, e.currentTarget);
   });
   on("profileCopyPassBtn", async (e) => {
     const btn = e.currentTarget;
@@ -4051,8 +4255,7 @@ function initAccountDetail() {
     if (!acc) return;
     const pw = await window.electronAPI.getAccountPassword(acc.username);
     if (pw) {
-      navigator.clipboard.writeText(pw);
-      flashCopied(btn);
+      copyText(pw, btn);
     } else {
       showToast("Could not read the saved password", "error");
     }
@@ -4577,8 +4780,18 @@ async function saveAccountForm() {
   }
 }
 
+// The check mark only once the text really is on the clipboard.
+async function copyText(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    flashCopied(btn);
+  } catch {
+    showToast("Could not copy. Click the window and try again.", "error");
+  }
+}
+
 function flashCopied(btn) {
-  if (!btn) return;
+  if (!btn || btn.classList.contains("copied")) return; // the icon is still the check mark
   const icon = btn.querySelector("i");
   const prev = icon.className;
   icon.className = "fas fa-check";
@@ -4772,6 +4985,8 @@ async function launchAccount(username, options) {
   }
   isLaunching = true;
   lastLaunchedUsername = username;
+  _launchInfoUsername = null; // set again once the main process starts it
+  _lastLaunchOptions = options;
   const myToken = ++_launchToken;
   resetLaunchOverlay();
   try {
@@ -4803,7 +5018,7 @@ async function launchAccount(username, options) {
         "danger",
         "Launch",
       );
-      if (ok) launchAccount(username, { confirmed: true });
+      if (ok) launchAccount(username, { ...options, confirmed: true });
       return;
     }
     if (!res?.success) {
@@ -4833,7 +5048,9 @@ const PHASE_CONFIG = {
   Matchmaking: { label: "In queue", cls: "gameflow-queue" },
   ReadyCheck: { label: "Match found", cls: "gameflow-ready" },
   ChampSelect: { label: "Champ select", cls: "gameflow-champselect" },
+  GameStart: { label: "Loading into game", cls: "gameflow-ingame" },
   InProgress: { label: "In game", cls: "gameflow-ingame" },
+  Reconnect: { label: "Waiting to reconnect", cls: "gameflow-ingame" },
   WaitingForStats: { label: "After the game", cls: "gameflow-postgame" },
   PreEndOfGame: { label: "After the game", cls: "gameflow-postgame" },
   EndOfGame: { label: "After the game", cls: "gameflow-postgame" },
@@ -4859,6 +5076,7 @@ function updateContextButtons(phase) {
   const showAccept = phase === "ReadyCheck";
   dodgeBtn.style.display = showDodge ? "inline-flex" : "none";
   acceptBtn.style.display = showAccept ? "inline-flex" : "none";
+  document.getElementById("ovDeclineBtn").style.display = showAccept ? "inline-flex" : "none";
   bar.style.display = showDodge || showAccept ? "flex" : "none";
 }
 
@@ -4884,7 +5102,83 @@ let _buildPosition = null; // a position the player chose over the assigned one
 let _buildTimer = null;
 let _buildGen = 0;
 
+// ── Picks and bans (champion select) ──────────────────────────────────────
+let _draftKey = "";
+let _draftTimer = null;
+let _draftGen = 0;
+
+function hideDraftHelp() {
+  _draftGen++;
+  clearTimeout(_draftTimer);
+  _draftKey = "";
+  document.getElementById("ovDraft").hidden = true;
+}
+
+async function loadDraftHelp() {
+  const gen = ++_draftGen;
+  const res = await window.electronAPI.getDraftHelp(_buildPosition).catch(() => null);
+  if (gen !== _draftGen) return;
+  const box = document.getElementById("ovDraft");
+  // Nothing to choose any more once the pick is locked.
+  if (!res?.success || res.locked) {
+    box.hidden = true;
+    return;
+  }
+  const lane = { top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" }[res.position] || "";
+  document.getElementById("ovDraftNote").textContent = `${lane}, OP.GG`;
+  const chip = (c) => {
+    const tip = c.against ? `Strong against ${res.champion}` : [c.pickRate != null ? `${c.pickRate}% picked` : "", c.banRate != null ? `${c.banRate}% banned` : ""].filter(Boolean).join(", ");
+    return `<span class="ov-draft-champ"${tip ? ` title="${escapeHtml(tip)}"` : ""}>${c.icon ? `<img src="${escapeHtml(c.icon)}" alt="">` : ""}<span>${escapeHtml(c.champion)}</span>${c.winRate != null ? `<b>${escapeHtml(c.winRate + "%")}</b>` : ""}</span>`;
+  };
+  const group = (label, list) =>
+    list.length ? `<div><div class="ov-build-label">${escapeHtml(label)}</div><div class="ov-draft-row">${list.map(chip).join("")}</div></div>` : "";
+  document.getElementById("ovDraftBody").innerHTML =
+    (res.opponent ? group(`Good against ${res.opponent}`, res.counters) : "") + group("Strongest picks", res.picks) + group("Ban suggestions", res.bans);
+  box.hidden = !res.picks.length && !res.counters.length && !res.bans.length;
+}
+
+// ── This game, or the last one (game-recorder.js) ─────────────────────────
+function renderGameProgress(g) {
+  const box = document.getElementById("ovProgress");
+  const last = g?.samples?.[g.samples.length - 1];
+  // The last game may be another account's.
+  const other = g?.ended && _liveRiotId && String(g.riotId || "").toLowerCase() !== _liveRiotId;
+  if (!last || g.samples.length < 2 || other) {
+    box.hidden = true;
+    return;
+  }
+  const r = g.result;
+  document.getElementById("ovProgressTitle").textContent = g.ended ? "Last game" : "This game";
+  const outcome = !g.ended || g.won == null ? "" : g.won ? "Victory" : "Defeat";
+  document.getElementById("ovProgressSub").textContent = [g.champion + (g.opponent ? ` against ${g.opponent}` : ""), outcome, formatDuration(r?.duration || last.t)].filter(Boolean).join(", ");
+  const minutes = Math.max(1, (r?.duration || last.t) / 60);
+  const kda = r?.kda || last.kda;
+  const kp = r ? r.kp : last.kp;
+  const k = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  const tiles = [
+    ["KDA", kda.join("/")],
+    ["Kill participation", kp == null ? "-" : `${kp}%`],
+    ["CS per minute", ((r?.cs || last.cs) / minutes).toFixed(1)],
+    ["Vision score", String(r?.vision || last.vision)],
+    ...(r ? [["Damage per minute", String(r.dpm ?? "-")], ["Share of team damage", r.damageShare == null ? "-" : `${r.damageShare}%`], ["Gold per minute", String(r.gpm ?? "-")]] : []),
+  ];
+  document.getElementById("ovProgressTiles").innerHTML = tiles
+    .map(([label, value]) => `<div class="ov-tile"><span class="ov-tile-value">${escapeHtml(value)}</span><span class="ov-tile-label">${escapeHtml(label)}</span></div>`)
+    .join("");
+  const best = Math.max(0, ...g.samples.map((s) => s.lead));
+  const worst = Math.min(0, ...g.samples.map((s) => s.lead));
+  document.getElementById("ovProgressChart").innerHTML =
+    `<div class="ov-build-label">Item gold lead</div>${OverlayStats.leadChart(g.samples, 600, 90)}<div class="ov-lead-legend"><span>${escapeHtml(`Best lead +${k(best)}`)}</span><span>${escapeHtml(`Worst lead -${k(-worst)}`)}</span><span>${escapeHtml(`${g.ended ? "Final lead" : "Lead now"} ${last.lead < 0 ? "-" : "+"}${k(Math.abs(last.lead))}`)}</span></div>`;
+  const marks = OverlayStats.markRows(g);
+  const markBox = document.getElementById("ovProgressMarks");
+  const cell = (v) => `<span class="ov-marks-num">${v == null ? "-" : escapeHtml(String(v))}</span>`;
+  markBox.innerHTML = `<span></span><span class="ov-marks-num">You</span><span class="ov-marks-num">Your average</span><span class="ov-marks-num">Lane opponent</span>${marks.map((m) => `<span>${escapeHtml(m.label)}</span>${cell(m.you)}${cell(m.average)}${cell(m.lane)}`).join("")}`;
+  markBox.hidden = !marks.length;
+  box.hidden = false;
+}
+
 function hideChampBuild() {
+  _buildGen++; // a lookup still running must not show the panel again
   clearTimeout(_buildTimer);
   _buildChampion = 0;
   _buildPosition = null;
@@ -4903,6 +5197,9 @@ async function loadChampBuild() {
   }
   renderChampBuild(res);
 }
+
+// Summoner spells by the client's id, named as OP.GG names them.
+const SPELL_NAMES = { 1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite", 12: "Teleport", 13: "Clarity", 14: "Ignite", 21: "Barrier", 32: "Mark" };
 
 function renderChampBuild(res) {
   const b = res.build;
@@ -4944,14 +5241,129 @@ function renderChampBuild(res) {
   items.innerHTML =
     group("Start", b.items.starter) + group("Boots", b.items.boots) + group("Core", b.items.core) + group("Later", b.items.late);
   document.getElementById("ovBuildNote").textContent = b.skills.length ? `Skill order ${b.skills.join(" > ")}` : "";
+  const spells = (b.spells || []).map((id) => SPELL_NAMES[id]).filter(Boolean);
+  const spellBtn = document.getElementById("ovImportSpells");
+  spellBtn.hidden = spells.length !== 2;
+  spellBtn.title = spells.join(" + ");
   document.getElementById("ovImportRunes").disabled = !b.runes;
   el.hidden = false;
   renderMatchupChips(res);
   loadDuo();
 }
 
+// ── Play: queue, roles, find a match ──────────────────────────────────────
+const PLAY_ROLES = [["TOP", "Top"], ["JUNGLE", "Jungle"], ["MIDDLE", "Mid"], ["BOTTOM", "Bot"], ["UTILITY", "Support"], ["FILL", "Fill"]];
+const PLAY_PHASES = ["None", "Lobby", "Matchmaking", "EndOfGame"];
+let _playGen = 0;
+let _play = null; // what the panel shows
+let _lobbyChangedTimer = null;
+
+async function loadPlay() {
+  const gen = ++_playGen;
+  const res = await window.electronAPI.getQueueState().catch(() => null);
+  if (gen !== _playGen) return;
+  _play = res;
+  renderPlay(res);
+}
+
+function renderPlay(s) {
+  const show = (id, on) => (document.getElementById(id).hidden = !on);
+  const lobby = s?.lobby || null;
+  const ok = !!s?.connected && PLAY_PHASES.includes(s.phase) && (s.queues.length > 0 || !!lobby);
+  show("ovPlay", ok);
+  if (!ok) return;
+  const inLobby = s.phase === "Lobby" && !!lobby;
+  const searching = s.phase === "Matchmaking";
+  const idle = !inLobby && !searching;
+
+  const queue = document.getElementById("ovPlayQueue");
+  const wanted = inLobby ? lobby.queueId : Number(queue.value) || Number(safeStorageGet("lastQueue")) || s.queues[0]?.id;
+  const list = inLobby && !s.queues.some((q) => q.id === lobby.queueId) ? [{ id: lobby.queueId, name: lobby.name }, ...s.queues] : s.queues;
+  queue.innerHTML = list.map((q) => `<option value="${escapeHtml(q.id)}">${escapeHtml(q.name)}</option>`).join("");
+  queue.value = String(list.some((q) => q.id === wanted) ? wanted : list[0]?.id);
+  queue.disabled = inLobby && !lobby.isLeader;
+  show("ovPlayQueueWrap", !searching);
+
+  const roles = inLobby && lobby.needsRoles;
+  show("ovPlayFirstWrap", roles);
+  show("ovPlaySecondWrap", roles && lobby.first !== "FILL");
+  if (roles) {
+    const options = (skip) => PLAY_ROLES.filter(([v]) => v !== skip).map(([v, label]) => `<option value="${v}">${label}</option>`).join("");
+    const none = '<option value="">Choose</option>';
+    const first = document.getElementById("ovPlayFirst");
+    const second = document.getElementById("ovPlaySecond");
+    first.innerHTML = (lobby.first ? "" : none) + options("");
+    first.value = lobby.first;
+    second.innerHTML = (lobby.second ? "" : none) + options(lobby.first);
+    second.value = lobby.second;
+    second.disabled = !lobby.first;
+  }
+  show("ovPlayLeave", inLobby);
+  show("ovPlayStart", inLobby);
+  show("ovPlayStop", searching);
+  show("ovPlayOpen", idle);
+  show("ovPlayAgain", s.phase === "EndOfGame");
+  document.getElementById("ovPlayStart").disabled = inLobby && (!lobby.isLeader || lobby.custom);
+  document.getElementById("ovPlayNote").textContent = !inLobby ? ""
+    : lobby.custom ? "Start custom games in the League client."
+      : !lobby.isLeader ? "The party leader starts the queue."
+        : lobby.needsChampions && !lobby.canStart ? "Choose your champions in the League client first." : "";
+}
+
+function safeStorageGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function initPlay() {
+  const run = async (btn, work) => {
+    btn.disabled = true;
+    try {
+      const res = await work();
+      if (res?.success === false) showToast(res.message, "error");
+    } finally {
+      btn.disabled = false;
+      loadPlay();
+    }
+  };
+  const el = (id) => document.getElementById(id);
+  const click = (id, work) => el(id).addEventListener("click", () => run(el(id), work));
+  click("ovPlayOpen", () => window.electronAPI.createLobby(Number(el("ovPlayQueue").value)));
+  click("ovPlayStart", () => window.electronAPI.startQueue());
+  click("ovPlayStop", () => window.electronAPI.stopQueue());
+  click("ovPlayLeave", () => window.electronAPI.leaveLobby());
+  click("ovPlayAgain", () => window.electronAPI.playAgain());
+  el("ovPlayQueue").addEventListener("change", () => {
+    const id = Number(el("ovPlayQueue").value);
+    try {
+      localStorage.setItem("lastQueue", String(id));
+    } catch { /* only a convenience */ }
+    if (_play?.phase === "Lobby" && _play.lobby) run(el("ovPlayQueue"), () => window.electronAPI.createLobby(id));
+  });
+  const roles = (changed) => {
+    const first = el("ovPlayFirst").value;
+    let second = el("ovPlaySecond").value;
+    if (!first) return;
+    // Choosing your second role as first swaps the two.
+    if (changed === "ovPlayFirst" && second === first) second = _play?.lobby?.first || "";
+    if (first !== "FILL" && !second) second = "FILL";
+    run(el(changed), () => window.electronAPI.setLobbyRoles(first, second));
+  };
+  el("ovPlayFirst").addEventListener("change", () => roles("ovPlayFirst"));
+  el("ovPlaySecond").addEventListener("change", () => roles("ovPlaySecond"));
+  window.electronAPI.onLobbyChanged?.(() => {
+    if (currentView !== "liveView") return;
+    clearTimeout(_lobbyChangedTimer);
+    _lobbyChangedTimer = setTimeout(loadLiveView, LIVE_REFRESH_DEBOUNCE_MS);
+  });
+}
+
 // ── Matchup and duo (champion select) ──────────────────────────────────────
 let _matchupWith = null; // enemy champion key shown in the matchup
+let _matchupPicked = false; // clicked by the user
 let _matchupGen = 0;
 let _enemyKey = "";
 
@@ -4963,7 +5375,9 @@ function renderMatchupChips(res) {
     _matchupWith = null;
     return;
   }
-  if (!_matchupWith || !enemies.some((e) => e.key === _matchupWith)) _matchupWith = res.laneOpponent || enemies[0].key;
+  // Your own choice stays; otherwise the lane opponent, once it is known.
+  if (!enemies.some((e) => e.key === _matchupWith)) _matchupPicked = false;
+  if (!_matchupPicked) _matchupWith = res.laneOpponent || enemies[0].key;
   document.getElementById("ovMatchupChips").innerHTML = enemies
     .map((e) => `<button type="button" class="ov-matchup-chip" data-key="${escapeHtml(e.key)}" aria-pressed="${String(e.key === _matchupWith)}">${e.icon ? `<img src="${escapeHtml(e.icon)}" alt="">` : ""}${escapeHtml(e.name)}</button>`)
     .join("");
@@ -4997,9 +5411,12 @@ async function loadMatchup() {
     ${g.spells.length || g.skills.length ? `<div class="ov-matchup-line">${g.spells.length ? `Spells <b>${escapeHtml(g.spells.join(" + "))}</b>` : ""}${g.skills.length ? ` Max <b>${escapeHtml(g.skills.join(" > "))}</b>` : ""}</div>` : ""}`;
 }
 
+let _duoGen = 0;
 async function loadDuo() {
+  const gen = ++_duoGen;
   const el = document.getElementById("ovDuo");
   const res = await window.electronAPI.getDuoSynergy().catch(() => null);
+  if (gen !== _duoGen) return; // for an earlier pick
   const d = res?.duo?.[0];
   if (!res?.success || !d) {
     el.hidden = true;
@@ -5013,7 +5430,7 @@ async function loadDuo() {
 }
 
 async function importChampBuild(what) {
-  const btn = document.getElementById(what === "runes" ? "ovImportRunes" : "ovImportItems");
+  const btn = document.getElementById({ runes: "ovImportRunes", spells: "ovImportSpells" }[what] || "ovImportItems");
   btn.disabled = true;
   try {
     let res = await window.electronAPI.importChampBuild({ what, position: _buildPosition });
@@ -5022,8 +5439,9 @@ async function importChampBuild(what) {
       if (!ok) return;
       res = await window.electronAPI.importChampBuild({ what, position: _buildPosition, replaceCurrent: true });
     }
-    const part = what === "runes" ? res?.runes : res?.items;
-    if (part?.success) showToast(`${what === "runes" ? "Rune page" : "Item set"} "${part.name}" added to the client`, "success");
+    const part = res?.[what];
+    if (part?.success && what === "spells") showToast(part.unchanged ? "These spells are already set" : "Summoner spells set", "success");
+    else if (part?.success) showToast(`${what === "runes" ? "Rune page" : "Item set"} "${part.name}" added to the client`, "success");
     else showToast(part?.message || res?.message || "Import failed", "error");
   } finally {
     btn.disabled = false;
@@ -5031,12 +5449,15 @@ async function importChampBuild(what) {
 }
 
 function initChampBuild() {
+  initPlay();
   document.getElementById("ovImportRunes")?.addEventListener("click", () => importChampBuild("runes"));
+  document.getElementById("ovImportSpells")?.addEventListener("click", () => importChampBuild("spells"));
   document.getElementById("ovImportItems")?.addEventListener("click", () => importChampBuild("items"));
   document.getElementById("ovMatchupChips")?.addEventListener("click", (e) => {
     const chip = e.target.closest(".ov-matchup-chip");
     if (!chip) return;
     _matchupWith = chip.dataset.key;
+    _matchupPicked = true;
     document.querySelectorAll("#ovMatchupChips .ov-matchup-chip").forEach((c) => c.setAttribute("aria-pressed", String(c === chip)));
     loadMatchup();
   });
@@ -5045,17 +5466,25 @@ function initChampBuild() {
     if (!btn) return;
     _buildPosition = btn.dataset.position;
     loadChampBuild();
+    loadDraftHelp();
   });
-  window.electronAPI.onChampSelectEnd?.(hideChampBuild);
+  window.electronAPI.onChampSelectEnd?.(() => {
+    hideChampBuild();
+    hideDraftHelp();
+  });
   window.electronAPI.onBuildImported?.((r) => {
     if (r.error) return showToast(`No build for ${r.champion}: ${r.error}`, "error");
     const done = [r.runes?.success && "runes", r.items?.success && "item set"].filter(Boolean);
     if (done.length) showToast(`Imported ${done.join(" and ")} for ${r.champion}`, "success");
+    if (r.spells?.success && !r.spells.unchanged) showToast(`Summoner spells set for ${r.champion}`, "success");
+    else if (r.spells?.success === false) showToast(r.spells.message, "error");
+    if (r.runes?.success === false && !r.runes.needsConfirm) showToast(r.runes.message, "error");
     if (r.runes?.needsConfirm) showToast("All rune pages are in use: open Live to replace the current page.", "info");
   });
 }
 
 function hideLobbyCheck() {
+  _lobbyCheckGen++;
   clearTimeout(_lobbyCheckTimer);
   _lobbyCheck = null;
   _lobbyCheckTeamKey = "";
@@ -5075,8 +5504,44 @@ async function loadLobbyCheck() {
   } else if (res.players.length) {
     _lobbyCheckRetries = 0;
   }
+  // What is known of them already stays on screen while it is refreshed.
+  const before = new Map((_lobbyCheck?.players || []).filter((p) => p.scout).map((p) => [`${p.gameName}#${p.tagLine}`, p.scout]));
+  for (const p of res.players) if (!p.hidden) p.scout = before.get(`${p.gameName}#${p.tagLine}`) || null;
   _lobbyCheck = res;
   renderLobbyCheck(res);
+  const shown = res.players.filter((p) => !p.hidden && p.gameName && p.tagLine);
+  if (!shown.length) return;
+  const scouting = await window.electronAPI
+    .getScouting(shown.map((p) => ({ gameName: p.gameName, tagLine: p.tagLine, team: p.team, position: p.position })), res.region)
+    .catch(() => null);
+  if (gen !== _lobbyCheckGen || !scouting) return;
+  for (const p of shown) p.scout = scouting[`${p.gameName}#${p.tagLine}`] || p.scout;
+  renderLobbyCheck(res);
+}
+
+// Under a player's name: tags, the last five results and recent averages.
+function scoutLine(scout, onMyTeam) {
+  if (!scout) return null;
+  const line = document.createElement("div");
+  line.className = "ov-scout";
+  const add = (cls, text) => {
+    const s = document.createElement("span");
+    s.className = cls;
+    s.textContent = text;
+    line.appendChild(s);
+    return s;
+  };
+  for (const t of OverlayStats.tagsFor(OverlayStats.scoutTags(scout), onMyTeam)) add(`ov-scout-tag is-${t.tone}`, t.text);
+  const r = scout.recent;
+  if (r) {
+    add("", `Last ${r.games}: ${r.wins}W ${r.games - r.wins}L`);
+    add("", `${r.kda} KDA`);
+    if (r.csMin != null) add("", `${r.csMin} CS/min`);
+    if (r.dpm != null) add("", `${r.dpm} damage/min`);
+    if (r.mainRole) add("", `Mostly ${{ top: "Top", jungle: "Jungle", mid: "Mid", adc: "Bot", support: "Support" }[r.mainRole]}`);
+  }
+  if (scout.lastSeason) add("", `Last season ${scout.lastSeason}`);
+  return line.childElementCount ? line : null;
 }
 
 function lobbyPlayerRow(p) {
@@ -5090,12 +5555,13 @@ function lobbyPlayerRow(p) {
         <div class="ov-player-sub"></div></div>
       <div class="ov-player-rank"></div>
       <div class="ov-player-wr"></div>`;
-  const sub = [p.isSelf ? "You" : "", p.champion || "", POSITION_NAMES[p.position] || ""].filter(Boolean).join(", ");
+  const sub = [p.isSelf ? "You" : "", p.championName || p.champion || "", POSITION_NAMES[p.position] || ""].filter(Boolean).join(", ");
   if (p.hidden) {
     row.querySelector(".ov-player-game").textContent = "Hidden player";
-    row.querySelector(".ov-player-sub").textContent = POSITION_NAMES[p.position] || "";
+    row.querySelector(".ov-player-sub").textContent = p.championName || p.champion || POSITION_NAMES[p.position] || "";
     return row;
   }
+  row.querySelector(".ov-player-game").setAttribute("translate", "no");
   row.querySelector(".ov-player-game").textContent = p.gameName;
   row.querySelector(".ov-player-tag").textContent = p.tagLine ? `#${p.tagLine}` : "";
   row.querySelector(".ov-player-sub").textContent = sub;
@@ -5103,7 +5569,73 @@ function lobbyPlayerRow(p) {
   rankEl.textContent = p.failed ? "Not found" : [p.tier || "Unranked", p.lp].filter(Boolean).join(" ");
   rankEl.className = `ov-player-rank ${p.failed ? "rank-unranked" : tierClass((p.tier || "").split(" ")[0])}`;
   row.querySelector(".ov-player-wr").textContent = p.ratio ? `${p.ratio} WR` : "";
+  const nameEl = row.querySelector(".ov-player-name");
+  const scout = scoutLine(p.scout, p.team !== "enemy");
+  if (scout) nameEl.appendChild(scout);
+  if (!p.isSelf && p.gameName && p.tagLine && "met" in p) addPlayerNote(p, row, nameEl);
   return row;
+}
+
+// "Played with 3 times (2 won), against once": from the games since this
+// feature exists (player-notes.js).
+function metText(met) {
+  if (!met) return "";
+  const side = (label, n, wins) => (n ? `${label} ${plural(n, "game")}, ${wins} won` : "");
+  return [side("With you:", met.with, met.withWins), side("Against you:", met.against, met.againstWins)].filter(Boolean).join(". ");
+}
+
+// Your own note under a player's name, and the button that edits it.
+function addPlayerNote(p, row, nameEl) {
+  const line = document.createElement("div");
+  line.className = "ov-scout";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "icon-btn ov-note-btn";
+  btn.innerHTML = '<i class="fas fa-pen" aria-hidden="true"></i>';
+  btn.setAttribute("aria-label", `Note about ${p.gameName}`);
+  const draw = () => {
+    line.textContent = "";
+    if (p.note) {
+      const tag = document.createElement("span");
+      tag.className = `ov-scout-tag ov-note is-${p.note.tone}`;
+      tag.setAttribute("translate", "no"); // the user's own words
+      tag.textContent = p.note.text;
+      line.appendChild(tag);
+    }
+    const met = metText(p.met);
+    if (met) {
+      const s = document.createElement("span");
+      s.textContent = met;
+      line.appendChild(s);
+    }
+    line.hidden = !line.childElementCount;
+  };
+  btn.addEventListener("click", async () => {
+    const riotId = `${p.gameName}#${p.tagLine}`;
+    let saved;
+    const ok = await showFormDialog({
+      title: "Player note",
+      message: `Only you see this note about ${riotId}. Leave it empty to remove it.`,
+      fields: [
+        { name: "text", label: "Note", type: "text", value: p.note?.text || "", maxLength: 200 },
+        { name: "tone", label: "Mark as", value: p.note?.tone || "neutral", options: [["good", "Good to play with"], ["neutral", "Neutral"], ["bad", "Rather avoid"]] },
+      ],
+      confirmLabel: "Save",
+      onSubmit: async (v) => {
+        saved = await window.electronAPI.setPlayerNote(riotId, v.text, v.tone);
+        return saved?.success ? null : saved?.message || "Could not save the note";
+      },
+    });
+    if (!ok) return;
+    p.note = saved.note;
+    draw();
+    // The list may have been drawn again while the dialog was open.
+    if (!row.isConnected && _lobbyCheck) loadLobbyCheck();
+  });
+  draw();
+  nameEl.appendChild(line);
+  row.classList.add("has-note-btn");
+  row.appendChild(btn);
 }
 
 function renderLobbyCheck(res) {
@@ -5161,6 +5693,7 @@ function tierClass(tier) {
 // ── Live view refresh ─────────────────────────────────────────────────────
 let _queueTimerInterval = null;
 let _gameTimerInterval = null;
+let _liveRiotId = ""; // who is signed in, lower-cased
 let _liveGen = 0; // newest loadLiveView call; older results are dropped
 let _gameflowSeq = 0; // bumped by every gameflow event
 let _lastGameflowPhase = null;
@@ -5275,7 +5808,15 @@ async function loadLiveView() {
     if (iconId)
       document.getElementById("ovIcon").src =
         `https://ddragon.leagueoflegends.com/cdn/${ddragonVersion}/img/profileicon/${iconId}.png`;
+  } else {
+    // The client is still signing in: never leave the last account's name up.
+    document.getElementById("ovName").textContent = "—";
+    document.getElementById("ovLevel").textContent = "?";
+    document.getElementById("ovIcon").src = "assets/logo.png";
+    clearTimeout(_liveRefreshTimer);
+    if (currentView === "liveView") _liveRefreshTimer = setTimeout(loadLiveView, 5000);
   }
+  _liveRiotId = summoner?.gameName ? `${summoner.gameName}#${summoner.tagLine || ""}`.toLowerCase() : "";
 
   // Honor badge
   const honorBadge = document.getElementById("ovHonorBadge");
@@ -5454,8 +5995,15 @@ async function loadLiveView() {
   }
   if (LOBBY_CHECK_PHASES.includes(phase)) loadLobbyCheck();
   else hideLobbyCheck();
-  if (phase === "ChampSelect") loadChampBuild();
-  else hideChampBuild();
+  if (phase === "ChampSelect") {
+    loadChampBuild();
+    loadDraftHelp();
+  } else {
+    hideChampBuild();
+    hideDraftHelp();
+  }
+  window.electronAPI.getGameProgress().then(renderGameProgress).catch(() => {});
+  loadPlay();
 
   // ── Champion mastery ───────────────────────────────────────────────────────
   const masteryEl = document.getElementById("ovMastery");
@@ -5490,7 +6038,7 @@ async function loadLiveView() {
       card.className = "mastery-card";
       card.innerHTML = `
                 <img class="mastery-champ-icon" src="${escapeHtml(iconSrc)}" data-fallback="logo">
-                <div class="mastery-champ-name">${escapeHtml(champKey || "Unknown")}</div>
+                <div class="mastery-champ-name">${escapeHtml(data.championNames?.[m.championId] || champKey || "Unknown")}</div>
                 <div class="mastery-level-badge ${lvCls}">M${lv}</div>
                 <div class="mastery-pts">${pts}</div>
             `;
@@ -5547,12 +6095,15 @@ async function loadLiveView() {
           ? (cs / (game.gameDuration / 60)).toFixed(1)
           : null;
       const queue = queueName(game.queueId, game.gameMode);
-      if (win) totalW++;
-      else totalL++;
-      totalK += k;
-      totalD += d;
-      totalA += a;
-      counted++;
+      const remake = (game.gameDuration || 0) < 300; // as in session.js
+      if (!remake) {
+        if (win) totalW++;
+        else totalL++;
+        totalK += k;
+        totalD += d;
+        totalA += a;
+        counted++;
+      }
 
       const champKey = idToNameMap?.[participant.championId];
       const champSrc = champKey
@@ -5594,10 +6145,10 @@ async function loadLiveView() {
         : "";
 
       const item = document.createElement("div");
-      item.className = `match-item ${win ? "win" : "loss"}`;
+      item.className = `match-item ${remake ? "" : win ? "win" : "loss"}`;
       item.innerHTML = `
                 <img class="match-champ-icon" src="${escapeHtml(champSrc)}" data-fallback="logo">
-                <span class="match-result-badge">${win ? "Win" : "Loss"}</span>
+                <span class="match-result-badge">${remake ? "Remake" : win ? "Win" : "Loss"}</span>
                 <div class="match-main">
                     <div class="match-kda-row">
                         <span class="match-kda">${k} / <span class="kda-d">${d}</span> / ${a}</span>
@@ -5744,7 +6295,8 @@ function renderStatsChampGrid(query) {
   if (count) count.textContent = list.length;
 
   list.forEach((champ) => {
-    const item = document.createElement("div");
+    const item = document.createElement("button");
+    item.type = "button";
     item.className =
       "stats-grid-item" +
       (currentStatsChamp?.champ.key === champ.key ? " selected" : "");
@@ -5983,7 +6535,8 @@ function renderStatsItemGrid(query) {
 
   grid.innerHTML = "";
   list.forEach((item) => {
-    const el = document.createElement("div");
+    const el = document.createElement("button");
+    el.type = "button";
     el.className =
       "stats-grid-item" + (currentStatsItemId === item.id ? " selected" : "");
     const img = document.createElement("img");

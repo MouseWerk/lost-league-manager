@@ -26,6 +26,7 @@ let userHidden = false;   // hidden with the hotkey until the next game
 let gameInFront = false;  // League is the foreground window
 let tabHeld = false;      // Tab is down while League is in front
 let watcher = null;
+let injected = false;     // Overwolf drew its way into this game
 let hotkey = 'Ctrl+Shift+H';
 
 // Virtual-key codes of the hotkeys the overlay offers (overlay-handlers.js).
@@ -59,9 +60,12 @@ function ensureOverlay() {
     const ow = state.overlayInjectionFailed ? null : state.owOverlayPackage || null;
     createOverlayWindow(ow, () => {
         creating = false;
+        if (!state.config.overlayEnabled) return destroyOverlay(); // switched off meanwhile
         sendToOverlay('overlay-phase', state.gameflowPhase || 'None');
         setHotkey(state.config.overlayHotkey || 'Ctrl+Shift+H');
         showIfInGame();
+        // Switched on, or the app started, during a game.
+        if (state.gameflowPhase === 'InProgress') startPolling();
     });
 }
 
@@ -71,7 +75,6 @@ function destroyOverlay() {
     stopWatcher();
     if (overlayAlive()) state.overlayWindow.destroy();
     state.overlayWindow = null;
-    creating = false;
 }
 
 // The loading screen counts: it shows the players, as Porofessor does.
@@ -117,7 +120,7 @@ function applyVisibility() {
 function showIfInGame() {
     if (!state.config.overlayEnabled || !overlayAlive() || !inGame()) return applyVisibility();
     const ow = state.owOverlayPackage;
-    if (state.overlayViaOverwolf && ow && typeof ow.requestGameInjection === 'function') {
+    if (state.overlayViaOverwolf && !injected && ow && typeof ow.requestGameInjection === 'function') {
         Promise.resolve()
             .then(() => ow.requestGameInjection(state.LOL_GEP_GAME_ID))
             .catch((e) => {
@@ -129,11 +132,18 @@ function showIfInGame() {
     applyVisibility();
 }
 
+// Overwolf's overlay is in the running game: no need to ask again, and a
+// later "already injected" error must not replace the working window.
+function markInjected() {
+    injected = true;
+    showIfInGame();
+}
+
 // Overwolf did not get into the game (its game service is missing or does
 // not see the game): its window would stay invisible. Open the overlay as a
 // plain always-on-top window instead (borderless or windowed game).
 function useWindowFallback() {
-    if (state.overlayInjectionFailed || !state.config.overlayEnabled) return;
+    if (injected || state.overlayInjectionFailed || !state.config.overlayEnabled) return;
     state.overlayInjectionFailed = true;
     console.log('[Overlay] Using a plain window instead of Overwolf injection');
     if (overlayAlive()) state.overlayWindow.destroy();
@@ -215,7 +225,14 @@ function startWatcher() {
         gameInFront = true;
         applyVisibility();
     });
-    child.on('close', () => { if (watcher === child) watcher = null; });
+    // Ended on its own (blocked by a policy, crashed): the overlay would never
+    // learn that the game is in front, so it is shown during the whole game.
+    child.on('close', () => {
+        if (watcher !== child) return;
+        watcher = null;
+        gameInFront = true;
+        applyVisibility();
+    });
     devLog('watch started for', hotkey);
 }
 
@@ -259,7 +276,8 @@ async function pollOnce() {
     } catch {
         return; // still loading, or the game just ended
     }
-    if (!overlayAlive()) return;
+    // The game may have ended while this was read; late data would restart the clock.
+    if (!overlayAlive() || (state.gameflowPhase && !inGame())) return;
     for (const update of liveDataToGepUpdates(all)) state.overlayWindow.webContents.send('gep-info-update', update);
 }
 
@@ -285,6 +303,7 @@ function onGameflowPhase(phase) {
         showIfInGame();
         if (phase === 'InProgress') startPolling();
     } else {
+        injected = false;
         stopPolling();
         stopWatcher();
         applyVisibility();
@@ -297,5 +316,5 @@ function onGameflowPhase(phase) {
 module.exports = {
     ensureOverlay, destroyOverlay, showIfInGame, toggleByHotkey,
     setHotkey, hotkeyToVks, onWatchLine, liveDataToGepUpdates, markGepLive, onGameflowPhase,
-    pollOnce, stopPolling,
+    markInjected, useWindowFallback, pollOnce, stopPolling,
 };

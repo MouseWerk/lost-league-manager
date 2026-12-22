@@ -26,7 +26,11 @@ function isLeagueClientPath(v) {
 const ALLOWED_CONFIG_KEYS = {
     accountSort:           v => ACCOUNT_SORTS.includes(v),
     autoAccept:            v => typeof v === 'boolean',
+    // The ready check is open for about 10 seconds.
+    autoAcceptDelay:       v => Number.isInteger(v) && v >= 0 && v <= 8,
     autoImportBuild:       v => typeof v === 'boolean',
+    autoImportSpells:      v => typeof v === 'boolean',
+    turnAlerts:            v => typeof v === 'boolean',
     checkUpdatesOnStartup: v => typeof v === 'boolean',
     discordRpcEnabled:     v => typeof v === 'boolean',
     discordShowDetails:    v => typeof v === 'boolean',

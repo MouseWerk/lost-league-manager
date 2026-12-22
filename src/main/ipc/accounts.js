@@ -193,6 +193,12 @@ function register() {
             const picked = pickFields(data, old);
             if (!picked.ok) return { success: false, message: picked.message };
             updated = { ...old, ...picked.fields };
+            // Another player: the saved rank and ids belong to the old one, and
+            // the old PUUID would make the app "follow a rename" back to it.
+            const id = (a) => (a.riotId || '').trim().toLowerCase();
+            if (id(updated) !== id(old)) {
+                for (const k of ['_cachedStats', 'apiPuuid', 'puuid']) delete updated[k];
+            }
             if (data.password) updated.password = encrypt(data.password);
             accounts[index] = updated;
             saveAccounts(accounts);
@@ -229,6 +235,7 @@ function register() {
             const riotId = (removed.riotId || '').trim().toLowerCase();
             if (riotId && !accounts.some(a => (a.riotId || '').trim().toLowerCase() === riotId)) {
                 require('../services/matches').forgetMatches(riotId);
+                require('../services/game-recorder').forgetMarks(riotId);
                 require('../services/rank-history').forgetRankHistory(riotId);
             }
             if (sameUser(state.currentAccount?.username, removed.username)) state.currentAccount = null;

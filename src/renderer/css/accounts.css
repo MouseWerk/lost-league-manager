@@ -15,6 +15,7 @@
 /* ── Toolbar: search, sort, add; server chips below ───────────────────────── */
 .accounts-toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     margin-bottom: 12px;
@@ -34,6 +35,7 @@
 .card-meta:has(.card-tag),
 .card-meta:has(.card-fact) { display: flex; align-items: center; gap: 8px; }
 /* The Riot ID keeps its room; the facts give way (and drop off) first. */
+.card-meta:has(.card-tag) .card-username,
 .card-meta:has(.card-fact) .card-username { flex-shrink: 0; max-width: 60%; }
 /* One line high: a fact that does not fit wraps out of sight, never half cut. */
 .card-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 10px; height: 18px; line-height: 18px; min-width: 0; overflow: hidden; font-size: 12px; color: var(--subtle); }
@@ -58,7 +60,7 @@
     white-space: nowrap;
 }
 .account-ban-badge i { font-size: 10px; }
-.card-tags { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.card-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; height: 18px; min-width: 0; overflow: hidden; }
 .card-tags:empty { display: none; }
 .account-card.is-selected .card-tag { background: var(--bg); }
 .card-tag {
@@ -85,7 +87,8 @@
 .region-chip.active { background: var(--ink); color: var(--bg); font-weight: 600; }
 
 .search-box { position: relative; display: flex; align-items: center; }
-.accounts-toolbar .search-box { flex: 1; min-width: 160px; }
+.accounts-toolbar .search-box { flex: 1; min-width: 130px; }
+.accounts-toolbar > :not(.search-box) { flex-shrink: 0; }
 .add-account-btn { flex-shrink: 0; }
 .search-icon { position: absolute; left: 12px; color: var(--subtle); font-size: 13px; pointer-events: none; }
 .search-input {
@@ -155,6 +158,8 @@
     cursor: pointer;
     transition: background-color 0.12s ease;
 }
+/* Rows out of sight are not laid out or painted: long lists stay quick. */
+.account-card { content-visibility: auto; contain-intrinsic-size: auto 62px; }
 .account-card:hover { background: var(--bg-hover); }
 .account-card.is-selected { background: var(--bg-active); }
 .account-card.dragging { opacity: 0.45; }
@@ -210,7 +215,6 @@
 .currency-icon { width: 16px; height: 16px; object-fit: contain; flex-shrink: 0; align-self: center; }
 .profile-wallet-when { font-size: 12px; color: var(--subtle); }
 .profile-collection { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0 2px; font-size: 13px; color: var(--muted); }
-.profile-collection-label { font-size: 12px; color: var(--subtle); }
 .profile-collection-text b { font-family: var(--font-display); color: var(--ink); font-weight: 600; }
 /* League or Valorant: the top bar switch sets body[data-game]. */
 .val-only { display: none !important; }
@@ -458,9 +462,7 @@ img.is-missing { visibility: hidden; }
 .profile-rank-history-label, .profile-rank-history-header .link-btn { white-space: nowrap; }
 .profile-rank-history-range { order: 3; flex-basis: 100%; }
 @container (min-width: 300px) { .profile-rank-history-range { order: 0; flex-basis: auto; } }
-.profile-rank-history-label,
-.profile-match-history-label,
-.profile-notes-label { color: var(--muted); font-size: 13px; }
+.profile-rank-history-label { color: var(--muted); font-size: 13px; }
 .profile-rank-history-range { color: var(--muted); font-size: 12px; }
 .profile-rank-sparkline { width: 100%; height: 48px; display: block; overflow: visible; }
 
@@ -716,6 +718,15 @@ img.is-missing { visibility: hidden; }
     .account-card { grid-template-columns: 42px minmax(0, 1fr) auto 156px 36px; }
     .account-card .card-mastery { display: none; }
     .account-detail { width: 320px; }
+    .profile-tab { padding-inline: 4px; font-size: 12px; }
+    /* The larger rows of the Roomy layout would leave no room for the name. */
+    :root[data-density="roomy"] .account-card {
+        grid-template-columns: 42px minmax(0, 1fr) auto 150px 32px;
+        column-gap: 10px;
+        padding: 12px;
+    }
+    :root[data-density="roomy"] .summoner-icon-container,
+    :root[data-density="roomy"] .summoner-icon { width: 42px; height: 42px; }
 }
 
 
@@ -730,7 +741,7 @@ img.is-missing { visibility: hidden; }
 .ov-summary-value .currency-icon { width: 20px; height: 20px; }
 .ov-summary-value.is-up { color: var(--success); }
 .ov-summary-value.is-down { color: var(--danger); }
-.ov-summary-sub { margin-top: 2px; color: var(--subtle); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-summary-sub { margin-top: 2px; color: var(--subtle); font-size: 12px; }
 
 /* Accounts on the left, what needs a look on the right. */
 .ov-main { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 14px; align-items: start; }
@@ -754,12 +765,15 @@ img.is-missing { visibility: hidden; }
     transition: background-color 0.15s ease;
 }
 .ov-account:hover { background: var(--bg-hover); }
-.ov-account-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ov-account-head { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 40px; }
 .ov-account-emblem { width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--subtle); }
 .ov-account-emblem .tier-emblem { width: 40px; height: 40px; object-fit: contain; }
 .ov-account-name { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .ov-account-name b { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ov-account-name .series-dot { width: 8px; height: 8px; }
+.ov-account-label { overflow: hidden; text-overflow: ellipsis; }
+/* No rank, no emblem: the name starts at the edge. */
+.ov-account-emblem:empty { display: none; }
+.ov-account-name .series-dot { flex-shrink: 0;  width: 8px; height: 8px; }
 .ov-account-name > span { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-account-flags { margin-left: auto; flex-shrink: 0; align-self: center; }
 .ov-spark-wrap { display: block; }

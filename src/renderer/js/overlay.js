@@ -25,6 +25,10 @@ let gameEvents = [];  // the game's event feed (kills of towers, dragons, ...)
 let csGoal = 8;       // CS per minute the player aims for (overlay settings)
 let phase = 'None';   // the client's gameflow phase
 let loadingPlayers = []; // both teams on the loading screen (overlay-get-loading)
+let scouting = {};    // recent form per player { [riotIdKey]: ... } (scout.js)
+let progress = null;  // the game so far (game-recorder.js)
+let camps = {};       // jungle camps seen taken
+let matchup = null;   // { key, winRate, games } against the lane opponent
 let tabPeek = null;   // the panel to go back to when Tab is let go
 let overlayLocked = false;
 
@@ -55,6 +59,7 @@ let isDead = false;
 let deathTick = null;
 let respawnAt = 0;
 let respawnTotal = 1;
+let respawnKnown = false; // the game told the time; until then it is an estimate
 
 const DEAD_TIPS = [
     'Shop while you wait',
@@ -104,6 +109,31 @@ const ovShowBuildsToggle = $('ovShowBuildsToggle');
 const ovTip = $('ovTip');
 
 const Stats = window.OverlayStats;
+
+// A panel's content. Game data arrives every second or two: the page is only
+// touched when the content really changed, so icons do not flicker and the
+// tooltip under the pointer stays.
+function panelView(el) {
+    let last = null;
+    return {
+        set html(value) {
+            if (value === last) return;
+            last = value;
+            el.innerHTML = value;
+            // The element the tooltip belonged to is gone.
+            ovTip.hidden = true;
+        },
+    };
+}
+const gameView = panelView(ovGameContent);
+const buildView = panelView(ovBuildsContent);
+const itemsView = panelView(ovItemsContent);
+const playersView = panelView(ovRankedContent);
+
+// Goes up when a game ends or the champion changes: answers to lookups
+// started before that are dropped.
+let gameSeq = 0;
+let buildSeq = 0;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function escHtml(s) {
@@ -209,6 +239,7 @@ function onDeath() {
     if (isDead) return;
     isDead = true;
     respawnTotal = calcRespawnSecs(level, gameTime);
+    respawnKnown = false;
     respawnAt = Date.now() + respawnTotal * 1000;
     ovDeadTip.textContent = DEAD_TIPS[Math.floor(Math.random() * DEAD_TIPS.length)];
     ovLive.hidden = true;
@@ -253,11 +284,20 @@ function updateBar() {
 }
 
 function resetAll() {
+    gameSeq++;
+    buildSeq++;
+    loadingPlayers = [];
+    tabPeek = null;
     kills = deaths = assists = cs = gold = 0;
     level = 1;
     gameTime = 0;
     allPlayers = [];
     gameEvents = [];
+    scouting = {};
+    scoutingFor = '';
+    progress = null;
+    camps = {};
+    matchup = null;
     myName = null;
     myRiotId = null;
     rankedData = {};
@@ -280,7 +320,14 @@ function resetAll() {
 }
 
 // ── Panels: one open at a time ────────────────────────────────────────────────
+// Down to the bottom of the screen; a longer panel scrolls.
+function fitPanels() {
+    const top = Number.isFinite(window.screenY) ? Math.max(0, window.screenY - (window.screen.availTop || 0)) : 0;
+    ovRoot.style.setProperty('--room', `${Math.max(240, window.screen.availHeight - top - 76)}px`);
+}
+
 function showPanel(name) {
+    fitPanels();
     openPanel = name === null || openPanel === name ? null : name;
     ovGame.hidden = openPanel !== 'game';
     ovRanked.hidden = openPanel !== 'players';
@@ -296,7 +343,6 @@ function showPanel(name) {
     if (openPanel === 'players') {
         if (!rankedFetched && allPlayers.length) triggerRankedFetch();
         renderRankedPanel();
-        // (Opening the panel by hand still looks the ranks up.)
     }
     if (openPanel === 'build' || openPanel === 'items') {
         if (!buildFetched && myChampKey) triggerBuildFetch();
@@ -326,15 +372,46 @@ function statRow(name, mine, theirs, fmt = String) {
     return `<span class="ov-stat-name">${escHtml(name)}</span><span class="ov-stat-val">${escHtml(fmt(mine))}</span><span class="ov-stat-val">${escHtml(fmt(theirs))}</span>${diffCell(mine, theirs, fmt)}`;
 }
 
+// How the item gold lead went, and your 10 and 20 minute marks next to your
+// average and the lane opponent.
+function progressHtml() {
+    const samples = progress?.samples || [];
+    const chart = Stats.leadChart(samples, 340, 56);
+    const marks = Stats.markRows(progress);
+    if (!chart && !marks.length) return '';
+    const best = Math.max(0, ...samples.map((s) => s.lead));
+    const worst = Math.min(0, ...samples.map((s) => s.lead));
+    const cell = (v) => `<span class="ov-stat-val">${v === null ? '-' : escHtml(v)}</span>`;
+    return `<div class="ov-divider"></div>
+        ${chart ? `<div class="ov-lead-head"><p class="ov-label">Item gold lead</p><span class="ov-lead-range"><span class="is-ahead">+${escHtml(fmtGold(best))}</span> <span class="is-behind">-${escHtml(fmtGold(-worst))}</span></span></div>${chart}` : ''}
+        ${marks.length ? `<div class="ov-stat-grid is-marks"><span></span><span class="ov-label">You</span><span class="ov-label">Avg</span><span class="ov-label">Lane</span>${marks.map((m) => `<span class="ov-stat-name">${escHtml(m.label)}</span>${cell(m.you)}${cell(m.average)}${cell(m.lane)}`).join('')}</div>` : ''}`;
+}
+
+// The win rate of my champion against the lane opponent, once per pairing.
+function loadMatchup(opp) {
+    const other = champDDKey(opp.rawChampionName, opp.championName);
+    const key = [myChampKey, other, myPosition].join('/');
+    if (!myChampKey || !other || matchup?.key === key || myGameMode !== 'CLASSIC') return;
+    matchup = { key, winRate: null };
+    const seq = gameSeq;
+    window.overlayAPI.fetchMatchup({ champ: myChampKey, opponent: other, position: myPosition })
+        .then((res) => {
+            if (seq !== gameSeq || matchup?.key !== key || !res) return;
+            matchup = { key, winRate: res.winRate, games: res.games };
+            if (openPanel === 'game') renderGamePanel();
+        })
+        .catch(() => { /* the panel works without it */ });
+}
+
 function timersHtml() {
-    const timers = Stats.objectiveTimers(gameEvents, gameTime);
+    const timers = [...Stats.objectiveTimers(gameEvents, gameTime, allPlayers), ...Stats.campTimers(camps, gameTime)];
     if (!timers.length) return '';
     return `<div class="ov-divider"></div><p class="ov-label">Back in</p><div class="ov-timers">${timers.map((t) => `<span>${escHtml(t.name)}</span><span>${escHtml(formatTime(t.at - gameTime))}</span>`).join('')}</div>`;
 }
 
 function renderGamePanel() {
     const me = myPlayer();
-    if (!me) { ovGameContent.innerHTML = '<p class="ov-msg">Waiting for the game...</p>'; return; }
+    if (!me) { gameView.html = '<p class="ov-msg">Waiting for the game...</p>'; return; }
     const us = me.team;
     const them = us === 'ORDER' ? 'CHAOS' : 'ORDER';
     const obj = Stats.objectives(gameEvents, allPlayers);
@@ -352,28 +429,33 @@ function renderGamePanel() {
         statRow('Heralds', obj[us].heralds, obj[them].heralds),
         statRow('Barons', obj[us].barons, obj[them].barons),
     ].join('');
+    if (opp) loadMatchup(opp);
+    const wr = matchup?.winRate ?? null;
+    const pairing = opp ? `${myChampName} against ${opp.championName}` : '';
+    const wrHtml = wr === null ? '' : `<div class="ov-stat-grid is-own"><span class="ov-stat-name">${escHtml(pairing)}</span><span class="ov-stat-val ${wr >= 50 ? 'is-ahead' : 'is-behind'}">${escHtml(wr)}%</span></div>`;
     const vsLane = opp
-        ? `<div class="ov-stat-grid">${statRow(`CS vs ${opp.championName || 'lane'}`, cs, opp.scores?.creepScore || 0)}${statRow('Level', level, opp.level || 0)}</div>`
+        ? `${wrHtml}<div class="ov-stat-grid">${statRow('Item gold', Stats.playerGold(me), Stats.playerGold(opp), fmtGold)}${statRow(`CS vs ${opp.championName || 'lane'}`, cs, opp.scores?.creepScore || 0)}${statRow('Level', level, opp.level || 0)}</div>`
         : '';
 
-    ovGameContent.innerHTML = `
+    gameView.html = `
         <div class="ov-score-row">
             <div class="ov-score-side"><span class="ov-score-kills">${escHtml(Stats.kills(allPlayers, us))}</span><span class="ov-score-label">Your team</span></div>
             <span class="ov-score-vs">kills</span>
             <div class="ov-score-side is-enemy"><span class="ov-score-kills">${escHtml(Stats.kills(allPlayers, them))}</span><span class="ov-score-label">Enemies</span></div>
         </div>
         <div class="ov-stat-grid">
-            <span></span><span class="ov-label">You</span><span class="ov-label">Them</span><span></span>
+            <span></span><span class="ov-label">Team</span><span class="ov-label">Enemy</span><span></span>
             ${rows}
         </div>
         <div class="ov-divider"></div>
         <p class="ov-label">Your game</p>
-        <div class="ov-stat-grid">
-            <span class="ov-stat-name">Kill participation</span><span class="ov-stat-val">${kp === null ? '-' : escHtml(kp + '%')}</span><span></span><span></span>
-            <span class="ov-stat-name">Vision score</span><span class="ov-stat-val">${escHtml(Math.round(me.scores?.wardScore || 0))}</span><span></span><span></span>
-            <span class="ov-stat-name">CS per minute</span><span class="ov-stat-val">${escHtml(csm.toFixed(1))}</span><span class="ov-stat-val">of ${escHtml(csGoal)}</span><span></span>
+        <div class="ov-stat-grid is-own">
+            <span class="ov-stat-name">Kill participation</span><span class="ov-stat-val">${kp === null ? '-' : escHtml(kp + '%')}</span>
+            <span class="ov-stat-name">Vision score</span><span class="ov-stat-val">${escHtml(Math.round(me.scores?.wardScore || 0))}</span>
+            <span class="ov-stat-name">CS per minute</span><span class="ov-stat-val">${escHtml(csm.toFixed(1))} / ${escHtml(csGoal)}</span>
         </div>
         <div class="ov-goal-bar"><span style="width:${escHtml(goalPct)}%"></span></div>
+        ${progressHtml()}
         ${timersHtml()}
         ${vsLane ? '<div class="ov-divider"></div>' + vsLane : ''}`;
 }
@@ -384,8 +466,10 @@ function triggerBuildFetch() {
     buildFetched = true;
     buildLoading = true;
     buildError = null;
+    const seq = ++buildSeq;
     window.overlayAPI.fetchBuilds(myChampKey, myGameMode, myPosition)
         .then((res) => {
+            if (seq !== buildSeq) return; // for another champion or an earlier game
             buildLoading = false;
             if (res?.success) buildData = res.build;
             else buildError = res?.message || 'No build for this champion yet';
@@ -393,11 +477,21 @@ function triggerBuildFetch() {
             if (openPanel === 'items') renderItemsPanel();
         })
         .catch(() => {
+            if (seq !== buildSeq) return;
             buildFetched = false; // try again next time
             buildLoading = false;
             if (openPanel === 'build') renderBuildPanel();
             if (openPanel === 'items') renderItemsPanel();
         });
+}
+
+// Another champion, position or mode: the build on hand is not for it.
+function forgetBuild() {
+    buildSeq++;
+    buildFetched = false;
+    buildLoading = false;
+    buildData = null;
+    buildError = null;
 }
 
 function ownedItems() {
@@ -407,23 +501,22 @@ function ownedItems() {
 function itemRow(label, ids) {
     if (!ids?.length) return '';
     const owned = ownedItems();
-    const imgs = ids.map((id) => `<span class="ov-item-wrap${owned.has(id) ? ' is-owned' : ''}"><img class="ov-item" src="${escHtml(itemIconUrl(id))}" alt="" data-tip="${escHtml((itemNames[id] || id) + (owned.has(id) ? ', bought' : ''))}" data-fallback="hide"></span>`).join('');
-    return `<div><p class="ov-label">${escHtml(label)}</p><div class="ov-item-row">${imgs}</div></div>`;
+    return `<div><p class="ov-label">${escHtml(label)}</p><div class="ov-item-row">${ids.map((id) => itemIcon(id, owned)).join('')}</div></div>`;
 }
 
 const POSITION_NAMES = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Bot', support: 'Support' };
 
 function renderBuildPanel() {
-    if (!myChampKey) { ovBuildsContent.innerHTML = '<p class="ov-msg">Waiting for your champion...</p>'; return; }
-    if (buildLoading) { ovBuildsContent.innerHTML = '<p class="ov-msg">Loading the build from OP.GG...</p>'; return; }
-    if (!buildData) { ovBuildsContent.innerHTML = `<p class="ov-msg">${escHtml(buildError || 'No build for this champion yet')}</p>`; return; }
+    if (!myChampKey) { buildView.html = '<p class="ov-msg">Waiting for your champion...</p>'; return; }
+    if (buildLoading) { buildView.html = '<p class="ov-msg">Loading the build from OP.GG...</p>'; return; }
+    if (!buildData) { buildView.html = `<p class="ov-msg">${escHtml(buildError || 'No build for this champion yet')}</p>`; return; }
     const b = buildData;
     const where = b.mode === 'aram' ? 'ARAM' : POSITION_NAMES[b.position] || '';
     const runes = b.runes
         ? `<div class="ov-runes">${b.runes.names.map((n, i) => `<span class="ov-rune${i === 0 ? ' is-key' : ''}">${escHtml(n)}</span>`).join('')}</div>`
         : '';
     const skills = b.skills?.length ? `<p class="ov-skills">Max <b>${escHtml(b.skills.join(' > '))}</b></p>` : '';
-    ovBuildsContent.innerHTML = `
+    buildView.html = `
         <div class="ov-build-head">
             <img src="${escHtml(champIconUrlFromKey(myChampKey))}" alt="" data-fallback="logo">
             <span class="ov-build-title">${escHtml(myChampName || myChampKey)}</span>
@@ -462,9 +555,9 @@ function itemChoicesRow(label, list, owned) {
 }
 
 function renderItemsPanel() {
-    if (!myChampKey) { ovItemsContent.innerHTML = '<p class="ov-msg">Waiting for your champion...</p>'; return; }
-    if (buildLoading) { ovItemsContent.innerHTML = '<p class="ov-msg">Loading the builds from OP.GG...</p>'; return; }
-    if (!buildData) { ovItemsContent.innerHTML = `<p class="ov-msg">${escHtml(buildError || 'No build for this champion yet')}</p>`; return; }
+    if (!myChampKey) { itemsView.html = '<p class="ov-msg">Waiting for your champion...</p>'; return; }
+    if (buildLoading) { itemsView.html = '<p class="ov-msg">Loading the builds from OP.GG...</p>'; return; }
+    if (!buildData) { itemsView.html = `<p class="ov-msg">${escHtml(buildError || 'No build for this champion yet')}</p>`; return; }
     const items = buildData.items || {};
     const owned = ownedItems();
     const opts = items.options || {};
@@ -478,7 +571,7 @@ function renderItemsPanel() {
         ? `<div class="ov-choices-row"><p class="ov-label">Boots</p><div class="ov-choices"><span class="ov-choice">${items.boots.map((id) => itemIcon(id, owned)).join('')}<span class="ov-choice-wr">${escHtml(rateText(items.bootsStats))}</span><span class="ov-choice-pick">${escHtml(pickText(items.bootsStats))}</span></span></div></div>`
         : '';
     const anyOptions = ['fourth', 'fifth', 'sixth'].some((k) => opts[k]?.length);
-    ovItemsContent.innerHTML = `
+    itemsView.html = `
         <div class="ov-build-head">
             <img src="${escHtml(champIconUrlFromKey(myChampKey))}" alt="" data-fallback="logo">
             <span class="ov-build-title">Item builds</span>
@@ -493,6 +586,30 @@ function renderItemsPanel() {
 }
 
 // ── Players panel ─────────────────────────────────────────────────────────────
+// The last games of a player on the loading screen: record, KDA and the rank
+// they ended last season with.
+function formHtml(scout) {
+    const text = [Stats.formText(scout), scout?.lastSeason ? `last season ${tierAbbr(scout.lastSeason)}` : ''].filter(Boolean).join(', ');
+    return text ? `<span class="ov-champ-rec">${escHtml(text)}</span>` : '';
+}
+
+// Recent form, after the ranks: it takes OP.GG a little longer.
+let scoutingFor = '';
+function loadScouting(players) {
+    const list = players.filter((p) => p.gameName && p.tagLine);
+    const key = list.map((p) => `${p.gameName}#${p.tagLine}`).sort().join(',');
+    if (!list.length || key === scoutingFor) return;
+    scoutingFor = key;
+    const seq = gameSeq;
+    window.overlayAPI.fetchScouting(list)
+        .then((res) => {
+            if (seq !== gameSeq) return;
+            scouting = { ...scouting, ...(res || {}) };
+            if (openPanel === 'players') renderRankedPanel();
+        })
+        .catch(() => { if (seq === gameSeq) scoutingFor = ''; });
+}
+
 function loadingRow(p) {
     const tier = tierName(p.tier);
     const lp = p.lp ? String(p.lp).replace(/\s*LP$/i, '') : '';
@@ -502,8 +619,9 @@ function loadingRow(p) {
     return `<div class="ov-player${p.isSelf ? ' is-me' : ''}">
         <span class="ov-player-champ"><img class="ov-player-icon" src="${escHtml(champIconUrlFromKey(p.champion))}" alt="" data-fallback="logo" data-tip="${escHtml(p.championName || p.champion || '')}"></span>
         <span class="ov-player-main">
-            <span class="ov-player-name">${escHtml(p.gameName)}</span>
-            ${tagsHtml(p, p.championName || p.champion)}
+            <span class="ov-player-name" translate="no">${escHtml(p.gameName)}</span>
+            ${tagsHtml(p, p.championName || p.champion, scouting[`${p.gameName}#${p.tagLine}`], p.team === 'mine')}
+            ${formHtml(scouting[`${p.gameName}#${p.tagLine}`])}
         </span>
         <span class="ov-player-side">${rank}<span class="ov-sub"><span class="ov-wr">${escHtml(p.ratio || '')}</span></span></span>
     </div>`;
@@ -513,7 +631,7 @@ function renderLoadingPanel() {
     const mine = loadingPlayers.filter((p) => p.team === 'mine');
     const theirs = loadingPlayers.filter((p) => p.team !== 'mine');
     const block = (title, list) => (list.length ? `<div class="ov-team"><p class="ov-label">${escHtml(title)}</p>${list.map(loadingRow).join('')}</div>` : '');
-    ovRankedContent.innerHTML = loadingPlayers.length
+    playersView.html = loadingPlayers.length
         ? block('Your team', mine) + block('Enemies', theirs)
         : '<p class="ov-msg">Looking up the players...</p>';
 }
@@ -523,6 +641,7 @@ async function loadLoadingScreen() {
     if (phase !== 'GameStart') return;
     loadingPlayers = res?.players || [];
     if (openPanel === 'players') renderLoadingPanel();
+    loadScouting(loadingPlayers);
     // The client may not list everyone yet; ask again shortly.
     if (!loadingPlayers.length) setTimeout(() => { if (phase === 'GameStart') loadLoadingScreen(); }, 3000);
 }
@@ -545,9 +664,8 @@ window.overlayAPI.onPhase((p) => {
 // Holding Tab in the game shows the players (as Porofessor does); letting go
 // goes back to what was open.
 window.overlayAPI.onTab((down) => {
-    if (!ovShowRankedToggle.checked) return; // players switched off
     if (down) {
-        if (tabPeek !== null) return;
+        if (tabPeek !== null || !ovShowRankedToggle.checked) return; // players switched off
         tabPeek = openPanel || '';
         if (openPanel !== 'players') showPanel('players');
     } else if (tabPeek !== null) {
@@ -560,14 +678,14 @@ window.overlayAPI.onTab((down) => {
 function renderRankedPanel() {
     if (phase === 'GameStart' || (!allPlayers.length && loadingPlayers.length)) { renderLoadingPanel(); return; }
     if (!allPlayers.length) {
-        ovRankedContent.innerHTML = '<p class="ov-msg">Waiting for the game...</p>';
+        playersView.html = '<p class="ov-msg">Waiting for the game...</p>';
         return;
     }
     const me = allPlayers.find((p) => isMe(p));
     const myTeam = me?.team || 'ORDER';
     const mine = allPlayers.filter((p) => p.team === myTeam);
     const theirs = allPlayers.filter((p) => p.team !== myTeam);
-    ovRankedContent.innerHTML = teamBlock('Your team', mine) + teamBlock('Enemies', theirs)
+    playersView.html = teamBlock('Your team', mine) + teamBlock('Enemies', theirs)
         + (rankedLoading ? '<p class="ov-msg">Looking up ranks...</p>' : '');
 }
 
@@ -591,35 +709,46 @@ function playerRow(p) {
     const lp = rd?.lp ? String(rd.lp).replace(/\s*LP$/i, '') : '';
     const rank = tier
         ? `<span class="ov-rank tier-${tier}"><img src="assets/ranks/${tier}.png" alt="">${escHtml(tierAbbr(rd.tier))}${lp ? ` ${escHtml(lp)}` : ''}</span>`
-        : `<span class="ov-rank">${rd ? 'Unranked' : '...'}</span>`;
+        : `<span class="ov-rank">${!rd ? '...' : rd.failed ? '?' : 'Unranked'}</span>`;
     const k = p.scores?.kills ?? 0;
     const d = p.scores?.deaths ?? 0;
     const a = p.scores?.assists ?? 0;
     const items = (p.items || []).filter((it) => it.itemID && it.slot !== 6)
         .map((it) => `<img src="${escHtml(itemIconUrl(it.itemID))}" alt="" data-tip="${escHtml(itemNames[it.itemID] || it.displayName || it.itemID)}" data-fallback="hide">`).join('');
     const isOpp = opp && p === opp;
+    const kp = Stats.killParticipation(p, allPlayers);
     return `<div class="ov-player${isMe(p) ? ' is-me' : ''}${isOpp ? ' is-opponent' : ''}${p.isDead ? ' is-dead' : ''}">
         <span class="ov-player-champ">
-            <img class="ov-player-icon" src="${escHtml(champIconUrl(p.rawChampionName, p.championName))}" alt="" data-fallback="logo" data-tip="${escHtml(p.championName || '')}">
+            <img class="ov-player-icon" src="${escHtml(champIconUrl(p.rawChampionName, p.championName))}" alt="" data-fallback="logo" data-tip="${escHtml([p.championName, Stats.formText(scouting[playerRiotKey(p)])].filter(Boolean).join(', '))}">
             <span class="ov-player-level">${escHtml(p.level || 1)}</span>
         </span>
         <span class="ov-player-main">
-            <span class="ov-player-name">${escHtml(name)}${isOpp ? '<span class="ov-vs">vs you</span>' : ''}</span>
-            ${tagsHtml(rd, p.championName)}
+            <span class="ov-player-name"><span translate="no">${escHtml(name)}</span>${isOpp ? '<span class="ov-vs">vs you</span>' : ''}</span>
+            ${tagsHtml(rd, p.championName, scouting[playerRiotKey(p)], p.team === (myPlayer()?.team || 'ORDER'))}
             <span class="ov-player-items">${items}</span>
         </span>
         <span class="ov-player-side">
             ${rank}
             <span class="ov-sub"><span class="ov-wr">${escHtml(rd?.ratio || '')}</span><span class="ov-pkda">${escHtml([k, d, a].join('/'))}</span></span>
+            ${kp === null ? '' : `<span class="ov-kp" data-tip="Kill participation">${escHtml(`${kp}% KP`)}</span>`}
         </span>
     </div>`;
 }
 
-function tagsHtml(rd, championName) {
-    const tags = Stats.playerTags(rd, championName);
-    const rec = rd && rd.champGames ? `${rd.champGames} games, ${Math.round((rd.champWins / rd.champGames) * 100)}% on ${championName || 'champ'}` : '';
+// One line of tags: the group first, then what stands out most.
+const MAX_TAGS = 3;
+function tagsHtml(rd, championName, scout, onMyTeam) {
+    const season = Stats.tagsFor(Stats.playerTags(rd, championName), onMyTeam);
+    const recent = Stats.tagsFor(Stats.scoutTags(scout), onMyTeam);
+    const group = recent.filter((t) => /^Group /.test(t.text));
+    const tags = [...group, ...season.slice(0, 1), ...recent.filter((t) => !group.includes(t)), ...season.slice(1)].slice(0, MAX_TAGS);
+    // The win rate is not repeated when a tag already says it.
+    const tagged = tags.some((t) => /% on champ$/.test(t.text));
+    const count = rd?.champGames ? `${rd.champGames} ${rd.champGames === 1 ? 'game' : 'games'}` : '';
+    const rec = !count ? '' : tagged ? count : `${count}, ${Math.round((rd.champWins / rd.champGames) * 100)}% on ${championName || 'champ'}`;
     if (!tags.length && !rec) return '';
-    return `<span class="ov-tags">${tags.map((t) => `<span class="ov-tag is-${escHtml(t.tone)}">${escHtml(t.text)}</span>`).join('')}${rec ? `<span class="ov-champ-rec">${escHtml(rec)}</span>` : ''}</span>`;
+    const showRec = rec && tags.length < MAX_TAGS;
+    return `<span class="ov-tags">${tags.map((t) => `<span class="ov-tag is-${escHtml(t.tone)}">${escHtml(t.text)}</span>`).join('')}${showRec ? `<span class="ov-champ-rec">${escHtml(rec)}</span>` : ''}</span>`;
 }
 
 function triggerRankedFetch(retryPlayers) {
@@ -628,6 +757,9 @@ function triggerRankedFetch(retryPlayers) {
         rankedFetched = true;
     }
     rankedLoading = true;
+    if (!retryPlayers) {
+        loadScouting(allPlayers.map((p) => ({ gameName: p.riotIdGameName, tagLine: p.riotIdTagLine, team: p.team, position: p.position })));
+    }
     const source = retryPlayers || allPlayers;
     const playerList = source.map((p) => ({
         gameName: p.riotIdGameName || null,
@@ -635,8 +767,10 @@ function triggerRankedFetch(retryPlayers) {
         summonerName: p.summonerName || null,
         championName: p.championName || null,
     }));
+    const seq = gameSeq;
     window.overlayAPI.fetchRanked(playerList)
         .then((data) => {
+            if (seq !== gameSeq) return;
             rankedData = { ...rankedData, ...(data || {}) };
             rankedLoading = false;
             if (openPanel === 'players') renderRankedPanel();
@@ -647,11 +781,12 @@ function triggerRankedFetch(retryPlayers) {
                 const retrySet = allPlayers.filter((p) => failed.has(playerRiotKey(p)));
                 if (retrySet.length) {
                     rankedRetryCount++;
-                    setTimeout(() => triggerRankedFetch(retrySet), 3000);
+                    setTimeout(() => { if (seq === gameSeq) triggerRankedFetch(retrySet); }, 3000);
                 }
             }
         })
         .catch(() => {
+            if (seq !== gameSeq) return;
             if (!retryPlayers) rankedFetched = false;
             rankedLoading = false;
             if (openPanel === 'players') renderRankedPanel();
@@ -679,6 +814,7 @@ function endDrag() {
     if (!drag) return;
     drag = null;
     ovBar.classList.remove('is-dragging');
+    fitPanels();
     window.overlayAPI.savePosition();
 }
 ovBar.addEventListener('pointerup', endDrag);
@@ -702,7 +838,10 @@ document.addEventListener('mouseover', (e) => {
     const r = el.getBoundingClientRect();
     const left = Math.min(r.left, ovRoot.offsetWidth - ovTip.offsetWidth - 4);
     ovTip.style.left = `${Math.max(4, left)}px`;
-    ovTip.style.top = `${r.bottom + 4}px`;
+    // Above when there is no room below: the window ends with the panel.
+    const below = r.bottom + 4;
+    const fits = below + ovTip.offsetHeight <= ovRoot.offsetHeight;
+    ovTip.style.top = `${fits ? below : Math.max(2, r.top - ovTip.offsetHeight - 4)}px`;
 });
 
 // ── Settings panel ────────────────────────────────────────────────────────────
@@ -791,6 +930,10 @@ window.overlayAPI.onGepInfoUpdate((data) => {
             updateBar();
             break;
         }
+        case 'jungle_camps': {
+            camps = Stats.campUpdate(camps, tryParse(data.value ?? data.data), gameTime);
+            break;
+        }
         case 'summoner_info': {
             if (data.key === 'cs') cs = parseInt(data.value, 10) || cs;
             if (data.key === 'gold') gold = parseInt(data.value, 10) || gold;
@@ -810,8 +953,7 @@ function onLiveData(key, value) {
         }
         if (value.gameMode && value.gameMode !== myGameMode) {
             myGameMode = value.gameMode;
-            buildFetched = false;
-            buildData = null;
+            forgetBuild();
         }
     } else if (key === 'events') {
         if (Array.isArray(value.Events)) gameEvents = value.Events;
@@ -830,7 +972,8 @@ function onLiveData(key, value) {
             // The game's respawn time, not the estimate.
             if (isDead && typeof me.respawnTimer === 'number' && me.respawnTimer > 0) {
                 respawnAt = Date.now() + me.respawnTimer * 1000;
-                respawnTotal = Math.max(respawnTotal, me.respawnTimer);
+                respawnTotal = respawnKnown ? Math.max(respawnTotal, me.respawnTimer) : me.respawnTimer;
+                respawnKnown = true;
             }
             kills = me.scores?.kills ?? kills;
             deaths = me.scores?.deaths ?? deaths;
@@ -845,20 +988,28 @@ function onLiveData(key, value) {
                 myPosition = pos;
                 myChampKey = champKey;
                 myChampName = me.championName || champKey;
-                buildFetched = false;
-                buildData = null;
+                forgetBuild();
             }
-            if (!buildFetched && myChampKey && openPanel === 'build') triggerBuildFetch();
+            if (!buildFetched && myChampKey && (openPanel === 'build' || openPanel === 'items')) triggerBuildFetch();
         }
         if (!rankedFetched && value.length && ovShowRankedToggle.checked) triggerRankedFetch();
         if (openPanel === 'players') renderRankedPanel();
         if (openPanel === 'build') renderBuildPanel();
+        if (openPanel === 'items') renderItemsPanel();
         if (openPanel === 'game') renderGamePanel();
     }
 }
 
+window.overlayAPI.onProgress((g) => {
+    progress = g && !g.ended ? g : null;
+    if (openPanel === 'game') renderGamePanel();
+});
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 window.overlayAPI.onInit((initData) => {
+    window.overlayAPI.fetchPrices?.().then(Stats.setPrices).catch(() => {});
+    // Opened during a game: what the recorder has so far.
+    window.overlayAPI.getProgress().then((g) => { if (g && !g.ended && !progress) progress = g; }).catch(() => {});
     if (initData?.ddragonVersion) ddragonVersion = initData.ddragonVersion;
     if (initData?.champKeyMap) champKeyMap = initData.champKeyMap;
     if (initData?.itemNames) itemNames = initData.itemNames;

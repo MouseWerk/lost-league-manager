@@ -21,7 +21,10 @@ function rankScore(tier, division, lp) {
     const tierIdx = TIER_ORDER.indexOf(t);
     if (tierIdx === -1) return null;
     const divIdx = APEX_TIERS.has(t) ? 0 : (DIVISION_ORDER[division] ?? 0);
-    return tierIdx * 400 + divIdx * 100 + (Number(lp) || 0);
+    // Master, Grandmaster and Challenger are one ladder: the same LP count, and
+    // the tier only says how many players are below.
+    const step = Math.min(tierIdx, TIER_ORDER.indexOf('MASTER'));
+    return step * 400 + divIdx * 100 + (Number(lp) || 0);
 }
 
 // Keys are the trimmed, lower-cased Riot ID ("Name#EUW" and "name#euw" are
@@ -44,6 +47,10 @@ function loadRankHistory() {
         } else {
             history[key] = entries;
         }
+    }
+    // Entries saved before Master and above shared one ladder.
+    for (const entries of Object.values(history)) {
+        for (const e of entries) if (APEX_TIERS.has(e?.tier)) e.score = rankScore(e.tier, null, e.lp);
     }
     return history;
 }

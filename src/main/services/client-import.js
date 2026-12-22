@@ -65,16 +65,44 @@ async function importRunes(build, championName, { replaceCurrent = false } = {})
     const inventory = await lcu.request('GET', '/lol-perks/v1/inventory');
     const owned = Number.isInteger(inventory?.ownedPageCount) ? inventory.ownedPageCount : null;
     const theirs = pages.filter((p) => p.isDeletable && !ours.includes(p));
+    let replaced = null;
     if (owned !== null && theirs.length >= owned) {
         const current = theirs.find((p) => p.current) || null;
-        if (!replaceCurrent || !current) {
+        // A Riot preset is selected: there is no page of the player's to replace.
+        if (!current) return { success: false, message: 'All rune pages are in use. Select one of your own pages in the client first.' };
+        if (!replaceCurrent) {
             return { success: false, needsConfirm: true, message: 'All rune pages are in use. Replace the current page?' };
         }
         await lcu.request('DELETE', `/lol-perks/v1/pages/${current.id}`);
+        replaced = current;
     }
     const created = await lcu.request('POST', '/lol-perks/v1/pages', payload, { verbose: true });
-    if (created === null) return { success: false, message: 'The client did not accept the rune page' };
+    if (created === null) {
+        // Put the player's page back: it was deleted only to make room.
+        if (replaced) {
+            await lcu.request('POST', '/lol-perks/v1/pages', {
+                name: replaced.name, primaryStyleId: replaced.primaryStyleId, subStyleId: replaced.subStyleId,
+                selectedPerkIds: replaced.selectedPerkIds, current: true,
+            });
+        }
+        return { success: false, message: 'The client did not accept the rune page' };
+    }
     return { success: true, name: payload.name };
+}
+
+// Sets the two summoner spells. A spell that is already on one of the keys
+// stays on it, so Flash does not jump from F to D.
+async function importSpells(build) {
+    const [a, b] = build?.spells || [];
+    if (!a || !b || a === b) return { success: false, message: 'This build has no summoner spells' };
+    const mine = await lcu.request('GET', '/lol-champ-select/v1/session/my-selection');
+    if (!mine) return { success: false, message: 'The League client did not answer' };
+    const swap = mine.spell1Id === b || mine.spell2Id === a;
+    const [spell1Id, spell2Id] = swap ? [b, a] : [a, b];
+    if (mine.spell1Id === spell1Id && mine.spell2Id === spell2Id) return { success: true, unchanged: true };
+    const res = await lcu.request('PATCH', '/lol-champ-select/v1/session/my-selection', { spell1Id, spell2Id }, { verbose: true });
+    if (res === null) return { success: false, message: 'The client did not accept the summoner spells' };
+    return { success: true };
 }
 
 // Adds or replaces the app's item set for this champion; other sets stay.
@@ -85,12 +113,14 @@ async function importItemSet(build, championName, championId) {
     if (!me?.summonerId) return { success: false, message: 'The League client did not answer' };
     const url = `/lol-item-sets/v1/item-sets/${me.summonerId}/sets`;
     const current = await lcu.request('GET', url);
-    const sets = Array.isArray(current?.itemSets) ? current.itemSets : [];
-    const kept = sets.filter((s) => s.title !== payload.title);
-    const body = { ...(current || {}), accountId: current?.accountId ?? me.accountId, itemSets: [...kept, payload] };
+    // The PUT replaces the whole list: without the current one it would wipe
+    // the player's own sets.
+    if (!Array.isArray(current?.itemSets)) return { success: false, message: 'The League client did not answer' };
+    const kept = current.itemSets.filter((s) => s.title !== payload.title);
+    const body = { ...current, accountId: current.accountId ?? me.accountId, itemSets: [...kept, payload] };
     const res = await lcu.request('PUT', url, body, { verbose: true });
     if (res === null) return { success: false, message: 'The client did not accept the item set' };
     return { success: true, name: payload.title };
 }
 
-module.exports = { runePagePayload, itemSetPayload, importRunes, importItemSet };
+module.exports = { runePagePayload, itemSetPayload, importRunes, importItemSet, importSpells };

@@ -18,5 +18,5 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
 test('the warning badges are redrawn when the rank arrives', () => {
     const app = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
     const fn = app.slice(app.indexOf('function applyStatsToCard'), app.indexOf('\n}\n', app.indexOf('function applyStatsToCard')));
-    assert.match(fn, /statusWarnings\(acc\.status, stats\?\.tier/);
+    assert.match(fn, /ban: effectiveBan\(acc\) \}, stats\?\.tier/);
 });

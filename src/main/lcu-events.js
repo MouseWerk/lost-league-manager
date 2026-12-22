@@ -22,6 +22,7 @@ const EVENT_PATHS = [
     '/lol-matchmaking/v1/ready-check',
     '/lol-chat/v1/me',
     '/lol-champ-select/v1/session',
+    '/lol-lobby/v2/lobby',
     // Only to wake the boot retries (bootWait) as soon as the client is ready.
     '/lol-login/v1/session',
     '/lol-summoner/v1/current-summoner',
@@ -60,6 +61,44 @@ let phaseEventSeq = 0;
 let skinRolledFor = null;
 // Set once auto-accept has answered the current ready check.
 let readyCheckAccepted = false;
+let acceptTimer = null; // the automatic accept waiting for its delay
+let turnsAnnounced = new Set(); // champ select actions already notified
+
+function cancelPendingAccept() {
+    clearTimeout(acceptTimer);
+    acceptTimer = null;
+}
+
+async function acceptReadyCheck() {
+    acceptTimer = null;
+    if (!state.config.autoAccept) return; // switched off while it waited
+    console.log('[LCU] Auto-accepting match...');
+    // lcu.request() never throws; it returns null on failure.
+    const result = await lcu.request('POST', '/lol-matchmaking/v1/ready-check/accept', null, { verbose: true });
+    if (result === null) {
+        console.error('[LCU] Auto-accept failed — ready check may have already expired');
+    }
+}
+
+function notify(title, body) {
+    try {
+        const n = new Notification({ title, body, icon: path.join(__dirname, '../renderer/assets/logo.png') });
+        n.on('click', () => require('./windows').showMainWindow());
+        n.show();
+    } catch (e) {
+        console.error('[Notify] Toast failed:', e.message);
+    }
+}
+
+// The player's own ban or pick that is running now and was not announced yet.
+function newTurn(session) {
+    const mine = (Array.isArray(session?.actions) ? session.actions.flat() : [])
+        .find((a) => a?.isInProgress && !a.completed && a.actorCellId === session.localPlayerCellId
+            && (a.type === 'pick' || a.type === 'ban') && !turnsAnnounced.has(a.id));
+    if (!mine) return null;
+    turnsAnnounced.add(mine.id);
+    return mine.type;
+}
 // Set once "minimize on game start" has hidden the window for this game.
 let minimizedThisGame = false;
 
@@ -156,29 +195,21 @@ async function linkRiotIdFromClient(username, conn = connectionSeq) {
 function applyGameflowPhase(phase, { fromEvent = false } = {}) {
     send(state.mainWindow, 'lcu-gameflow', phase);
     require('./overlay-manager').onGameflowPhase(phase);
+    require('./services/game-recorder').onGameflowPhase(phase);
     discordRpc.setGameflowPhase(phase);
     discordContext(phase).catch(() => {});
 
     // Queue-pop toast notification (only for a live change, not on connect)
     if (fromEvent && phase === 'ReadyCheck' && state.config.toastOnQueuePop !== false) {
-        try {
-            const n = new Notification({
-                title: t('Match Found!'),
-                body: t('Your queue has popped — ready to accept?'),
-                icon: path.join(__dirname, '../renderer/assets/logo.png'),
-            });
-            n.on('click', () => {
-                if (state.mainWindow) { state.mainWindow.show(); state.mainWindow.focus(); }
-            });
-            n.show();
-        } catch (e) {
-            console.error('[Notify] Toast failed:', e.message);
-        }
+        notify(t('Match Found!'), t('Your queue has popped — ready to accept?'));
     }
 
     // Independent of the overlay (it used to sit inside the overlay branch and
     // so never ran). Once per game, so a window the user reopens mid-game
     // stays open.
+    if (phase === 'InProgress' && state.config.gameBoost) {
+        require('./services/tools/client-fixes').boostRunningGame().catch(() => {});
+    }
     if (phase === 'InProgress') {
         const win = state.mainWindow;
         if (state.config.minimizeOnGameStart && !minimizedThisGame && win && !win.isDestroyed()) {
@@ -219,11 +250,12 @@ function discordChampionChanged(session) {
 const GAME_CONTEXT_PHASES = new Set(['ChampSelect', 'GameStart', 'InProgress', 'Reconnect']);
 async function discordContext(phase) {
     if (state.config.discordRpcEnabled === false || state.config.discordShowDetails === false) return;
+    const conn = connectionSeq;
     const [ranked, me] = await Promise.all([
         lcu.request('GET', '/lol-ranked/v1/current-ranked-stats'),
         lcu.request('GET', '/lol-summoner/v1/current-summoner'),
     ]);
-    const solo = ranked?.queueMap?.RANKED_SOLO_5x5;
+    const solo = require('./services/lcu-ranked').queueStats(ranked, 'RANKED_SOLO_5x5');
     const tier = String(solo?.tier || '').toLowerCase();
     const apex = ['master', 'grandmaster', 'challenger'].includes(tier);
     const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : '');
@@ -252,13 +284,15 @@ async function discordContext(phase) {
             out.championIcon = key ? championData.getIdToImageMap()[key] || null : null;
         }
     }
-    discordRpc.setContext(out);
+    if (conn === connectionSeq) discordRpc.setContext(out); // not after the client closed
 }
 
 async function onConnect() {
     const conn = ++connectionSeq;
     skinRolledFor = null;
     readyCheckAccepted = false;
+    cancelPendingAccept();
+    turnsAnnounced = new Set();
     send(state.mainWindow, 'lcu-connected');
 
     const accountWork = (async () => {
@@ -291,7 +325,12 @@ function onDisconnect() {
     // Waiting boot retries end now and see the connection is gone.
     [...eventWaiters.keys()].forEach(wakeWaiters);
     skinRolledFor = null;
+    // Champion select is gone with the client, without its Delete event.
+    require('./ipc/champ-build').resetAutoImport();
+    send(state.mainWindow, 'champ-select-end');
     readyCheckAccepted = false;
+    cancelPendingAccept();
+    turnsAnnounced = new Set();
     state.currentAccount = null;
     send(state.mainWindow, 'lcu-disconnected');
     send(state.mainWindow, 'active-account-detected', null);
@@ -302,7 +341,10 @@ function onDisconnect() {
 async function rollRandomSkin(session) {
     const localCellId = session?.localPlayerCellId;
     const allActions  = Array.isArray(session?.actions) ? session.actions.flat() : [];
-    const myPick      = allActions.find(
+    // The champion you hold now (after a trade, or given in ARAM), else the
+    // one of your completed pick.
+    const held        = require('./ipc/champ-build').pickFromSession(session);
+    const myPick      = held?.locked ? held : allActions.find(
         a => a.actorCellId === localCellId && a.type === 'pick' && a.completed
     );
     // Once per pick: champ select keeps sending updates (timer, other
@@ -334,14 +376,14 @@ async function onEvent(event) {
             const data = event.data;
             if (data?.state !== 'InProgress') {
                 readyCheckAccepted = false;
-            } else if (state.config.autoAccept && data.playerResponse === 'None' && !readyCheckAccepted) {
+                cancelPendingAccept();
+            } else if (data.playerResponse !== 'None') {
+                cancelPendingAccept(); // answered by hand while it waited
+            } else if (state.config.autoAccept && !readyCheckAccepted) {
                 readyCheckAccepted = true;
-                console.log('[LCU] Auto-accepting match...');
-                // lcu.request() never throws; it returns null on failure.
-                const result = await lcu.request('POST', '/lol-matchmaking/v1/ready-check/accept', null, { verbose: true });
-                if (result === null) {
-                    console.error('[LCU] Auto-accept failed — ready check may have already expired');
-                }
+                const delay = Number(state.config.autoAcceptDelay) || 0;
+                if (delay > 0) acceptTimer = setTimeout(() => acceptReadyCheck().catch(() => {}), delay * 1000);
+                else await acceptReadyCheck();
             }
         }
 
@@ -352,9 +394,14 @@ async function onEvent(event) {
             }
         }
 
+        // Someone joined, roles or the queue changed: the Live page reloads.
+        if (event.uri === '/lol-lobby/v2/lobby') send(state.mainWindow, 'lobby-changed');
+
         if (event.uri === '/lol-champ-select/v1/session') {
             if (event.eventType === 'Update' || event.eventType === 'Create') {
                 send(state.mainWindow, 'champ-select-update', event.data);
+                const turn = state.config.turnAlerts ? newTurn(event.data) : null;
+                if (turn) notify(t('Your turn!'), turn === 'ban' ? t('Choose a champion to ban.') : t('Pick your champion.'));
                 // Auto champ lock is intentionally not implemented: instant-locking
                 // through the LCU API is not permitted under the Riot ToS.
                 if (state.currentAccount?.autoSkinRandom) await rollRandomSkin(event.data);
@@ -363,6 +410,7 @@ async function onEvent(event) {
                 if (imported) send(state.mainWindow, 'build-imported', imported);
             } else if (event.eventType === 'Delete') {
                 skinRolledFor = null;
+                turnsAnnounced = new Set();
                 require('./ipc/champ-build').resetAutoImport();
                 send(state.mainWindow, 'champ-select-end');
             }
@@ -380,6 +428,8 @@ function registerLcuEvents() {
     lcu.offEvent(onEvent);
     skinRolledFor = null;
     readyCheckAccepted = false;
+    cancelPendingAccept();
+    turnsAnnounced = new Set();
     minimizedThisGame = false;
     lcu.onConnect(onConnect);
     lcu.onDisconnect(onDisconnect);
@@ -422,6 +472,7 @@ async function syncWithClient(username, conn = connectionSeq) {
         const changed = require('./services/riot-id-rename').renameAccountRiotId(old, clientId);
         if (changed.length) {
             console.log(`[LCU] Riot ID changed: ${old} -> ${clientId}`);
+            if (sameUsername(state.currentAccount?.username, username)) state.currentAccount = { ...state.currentAccount, riotId: clientId };
             require('./ipc/stats').notifyRename(changed, old, clientId);
         }
     }
@@ -433,7 +484,9 @@ async function onVaultUnlocked() {
     if (!lcu.connected) return;
     const conn = connectionSeq;
     const username = await detectSignedInAccount(conn);
-    if (conn !== connectionSeq || !username) return;
+    if (conn !== connectionSeq) return;
+    if (!username) return syncWithClient(null, conn); // offers to add the account
+    await setAppearOffline();
     await linkRiotIdFromClient(username, conn);
     if (conn !== connectionSeq) return;
     await syncWithClient(username, conn);
@@ -443,4 +496,4 @@ async function onVaultUnlocked() {
     require('./windows').broadcastAccountsUpdate();
 }
 
-module.exports = { registerLcuEvents, onVaultUnlocked, syncWithClient, EVENT_PATHS };
+module.exports = { registerLcuEvents, cancelPendingAccept, onVaultUnlocked, syncWithClient, EVENT_PATHS };

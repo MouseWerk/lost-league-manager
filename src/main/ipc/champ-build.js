@@ -16,11 +16,14 @@ function pickFromSession(s) {
     if (!s || !Array.isArray(s.myTeam)) return null;
     const me = s.myTeam.find((m) => m.cellId === s.localPlayerCellId);
     const championId = me?.championId || me?.championPickIntent || 0;
-    const actions = Array.isArray(s.actions) ? s.actions.flat() : [];
+    const picks = (Array.isArray(s.actions) ? s.actions.flat() : []).filter((a) => a?.type === 'pick');
+    const mine = picks.filter((a) => a.actorCellId === s.localPlayerCellId);
     return {
         championId,
         position: LCU_POSITIONS[String(me?.assignedPosition || '').toLowerCase()] || null,
-        locked: !!championId && actions.some((a) => a.actorCellId === s.localPlayerCellId && a.type === 'pick' && a.completed && a.championId === championId),
+        // Also after a trade, when the champion is no longer the picked one.
+        // Without any pick actions (ARAM) the champion is given, so it counts.
+        locked: !!championId && (mine.some((a) => a.completed) || (!picks.length && !!me?.championId)),
     };
 }
 
@@ -135,7 +138,64 @@ async function importBuild({ what = 'both', position = null, replaceCurrent = fa
     const out = { success: true };
     if (what === 'runes' || what === 'both') out.runes = await clientImport.importRunes(found.build, found.champ.name, { replaceCurrent: !!replaceCurrent });
     if (what === 'items' || what === 'both') out.items = await clientImport.importItemSet(found.build, found.champ.name, pick.championId);
-    out.success = [out.runes, out.items].filter(Boolean).every((r) => r.success);
+    if (what === 'spells') out.spells = await clientImport.importSpells(found.build);
+    out.success = [out.runes, out.items, out.spells].filter(Boolean).every((r) => r.success);
+    return out;
+}
+
+// Draft help before the pick: the strongest champions of the lane that are
+// still open, the ones that beat the lane opponent, and bans: what beats the
+// champion you are hovering, then the lane's strongest.
+const SHOWN = 6;
+async function getDraftHelp(position) {
+    if (!lcu.connected) return { success: false };
+    await championData.whenReady();
+    const session = await lcu.request('GET', '/lol-champ-select/v1/session');
+    const pick = await currentPick(session);
+    if (!pick) return { success: false };
+    const flow = pick.mode ? null : await lcu.request('GET', '/lol-gameflow/v1/session');
+    const { buildModeFor } = require('../../renderer/js/ui-lib.js');
+    const mode = pick.mode || buildModeFor(flow?.gameData?.queue?.gameMode);
+    const pos = opgg.BUILD_POSITIONS.includes(position) ? position : pick.position;
+    if (mode !== 'ranked' || !pos) return { success: false };
+    try {
+        const taken = takenChampions(session);
+        const { laneOpponent } = await draftContext(session, { ...pick, position: pos });
+        const me = pick.championId ? championInfo(pick.championId) : null;
+        const [meta, versus, against] = await Promise.all([
+            opgg.getLaneMeta(pos),
+            laneOpponent ? opgg.getCounters(laneOpponent, pos).catch(() => []) : [],
+            me?.key ? opgg.getCounters(me.key, pos).catch(() => []) : [],
+        ]);
+        const open = (list) => list.map((c) => {
+            const id = c.championId || championData.getChampionMap()[String(c.champion).toLowerCase()] || 0;
+            return { ...c, championId: id, icon: id ? championInfo(id).icon : null };
+        }).filter((c) => !taken.has(c.championId));
+        const best = open(meta);
+        const beatMe = open(against);
+        const opponent = laneOpponent ? championData.getChampionList().find((c) => c.key === laneOpponent)?.name || laneOpponent : '';
+        return {
+            success: true,
+            position: pos,
+            locked: pick.locked,
+            champion: me?.name || '',
+            opponent,
+            picks: best.slice(0, SHOWN),
+            counters: open(versus).slice(0, SHOWN),
+            bans: [...beatMe.map((c) => ({ ...c, against: true })), ...best.filter((c) => c.championId !== pick.championId && !beatMe.some((b) => b.championId === c.championId))].slice(0, SHOWN),
+        };
+    } catch (e) {
+        return { success: false, message: e.message };
+    }
+}
+
+// Champion ids banned or locked by the other players of a session.
+function takenChampions(session) {
+    const out = new Set();
+    for (const a of (Array.isArray(session?.actions) ? session.actions.flat() : [])) {
+        if (a?.completed && a.championId > 0 && !(a.type === 'pick' && a.actorCellId === session.localPlayerCellId)) out.add(a.championId);
+    }
+    for (const id of [...(session?.bans?.myTeamBans || []), ...(session?.bans?.theirTeamBans || [])]) if (id > 0) out.add(id);
     return out;
 }
 
@@ -144,7 +204,8 @@ async function importBuild({ what = 'both', position = null, replaceCurrent = fa
 // taken, it only adds the item set and says so.
 let importedFor = null;
 async function autoImportOnLock(session) {
-    if (!state.config.autoImportBuild) return null;
+    const { autoImportBuild, autoImportSpells } = state.config;
+    if (!autoImportBuild && !autoImportSpells) return null;
     // Champ select sends an update every second; only a new locked pick goes on.
     const quick = pickFromSession(session);
     if (!quick?.locked || importedFor === quick.championId) return null;
@@ -154,9 +215,15 @@ async function autoImportOnLock(session) {
     await championData.whenReady();
     try {
         const { champ, build } = await buildForPick(pick, null);
-        const runes = await clientImport.importRunes(build, champ.name);
-        const items = await clientImport.importItemSet(build, champ.name, pick.championId);
-        return { champion: champ.name, runes, items };
+        if (importedFor !== quick.championId) return null; // swapped or left meanwhile
+        const out = { champion: champ.name };
+        // The spells first: they can only be changed until champ select ends.
+        if (autoImportSpells) out.spells = await clientImport.importSpells(build);
+        if (autoImportBuild) {
+            out.runes = await clientImport.importRunes(build, champ.name);
+            out.items = await clientImport.importItemSet(build, champ.name, pick.championId);
+        }
+        return out;
     } catch (e) {
         return { champion: championInfo(pick.championId).name, error: e.message };
     }
@@ -171,6 +238,7 @@ function register() {
     ipcMain.handle('import-champ-build', (event, opts) => importBuild(opts && typeof opts === 'object' ? opts : {}));
     ipcMain.handle('get-matchup', (event, { opponentKey, position } = {}) => (typeof opponentKey === 'string' ? getMatchup(opponentKey, position) : { success: false }));
     ipcMain.handle('get-duo-synergy', () => getDuoSynergy());
+    ipcMain.handle('get-draft-help', (event, { position } = {}) => getDraftHelp(position));
 }
 
-module.exports = { register, draftContext, getMatchup, getDuoSynergy, pickFromSession, currentPick, getChampBuild, autoImportOnLock, resetAutoImport };
+module.exports = { register, draftContext, getMatchup, getDuoSynergy, getDraftHelp, takenChampions, pickFromSession, currentPick, getChampBuild, autoImportOnLock, resetAutoImport };

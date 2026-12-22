@@ -110,7 +110,7 @@ test('overlay settings from its page: only known hotkeys and real booleans', () 
 
 test('player names, ranks and item names are escaped in the overlay', () => {
     const src = read('src', 'renderer', 'js', 'overlay.js');
-    assert.match(src, /<span class="ov-player-name">\$\{escHtml\(name\)\}/);
+    assert.match(src, /<span class="ov-player-name"><span translate="no">\$\{escHtml\(name\)\}/);
     assert.match(src, /data-tip="\$\{escHtml\(\(itemNames\[id\] \|\| id\)/);
     // Every property put into the overlay's markup goes through escHtml.
     const member = /\$\{\s*[A-Za-z_$][\w$]*(?:\??\.[\w$]+|\[[^\]]+\])+\s*\}/;
@@ -158,9 +158,19 @@ test('opacity is applied once, by the page', () => {
 });
 
 test('the overlay starts at the place it was dragged to', () => {
-    const src = read('src', 'main', 'windows.js');
-    assert.match(src, /x: saved \? state\.config\.overlayX/);
-    assert.match(src, /on\?\.\('moved'/);
+    const { fakeElectron } = require('./helpers/fake-electron');
+    state.config.overlayX = 2500;
+    state.config.overlayY = 40;
+    assert.deepEqual(windows.overlayPosition(), { x: 2500, y: 40 });
+    // The second monitor it was on is unplugged: back to the main screen.
+    fakeElectron.screen.getAllDisplays = () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }];
+    assert.deepEqual(windows.overlayPosition(), windows.defaultOverlayPosition());
+    fakeElectron.screen.getAllDisplays = () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }, { bounds: { x: 1920, y: 0, width: 1920, height: 1080 } }];
+    assert.deepEqual(windows.overlayPosition(), { x: 2500, y: 40 });
+    delete fakeElectron.screen.getAllDisplays;
+    delete state.config.overlayX;
+    delete state.config.overlayY;
+    assert.match(read('src', 'main', 'windows.js'), /on\?\.\('moved'/);
 });
 
 // More in the overlay: team numbers from the scoreboard and the event feed.
@@ -369,4 +379,84 @@ test('the overlay has an Items panel with the build options, shown with the Buil
     assert.match(js, /ovItemsToggle\.addEventListener\('click', \(\) => showPanel\('items'\)\)/);
     assert.match(js, /itemChoicesRow\('4th item', opts\.fourth, owned\)/);
     assert.match(js, /showButton\(ovItemsToggle, 'items', ovShowBuildsToggle\.checked\)/);
+});
+
+test('an injection error after the overlay is in the game keeps its window; before that it falls back', (t) => {
+    const create = t.mock.method(windows, 'createOverlayWindow', () => {});
+    let destroyed = 0;
+    state.config.overlayEnabled = true;
+    state.overlayInjectionFailed = false;
+    state.overlayViaOverwolf = true;
+    state.owOverlayPackage = null;
+    state.overlayWindow = { isDestroyed: () => false, show() {}, destroy: () => { destroyed++; }, webContents: { send() {} } };
+    manager.onGameflowPhase('InProgress');
+    manager.markInjected();
+    manager.useWindowFallback();
+    assert.equal(destroyed, 0);
+    manager.onGameflowPhase('EndOfGame');
+    manager.onGameflowPhase('InProgress');
+    manager.useWindowFallback();
+    assert.equal(destroyed, 1);
+    assert.equal(create.mock.callCount(), 1);
+    manager.onGameflowPhase('None');
+    manager.destroyOverlay();
+    state.overlayInjectionFailed = false;
+    state.config.overlayEnabled = false;
+});
+
+test('when the foreground watch ends on its own the overlay stays visible in the game', () => {
+    state.config.overlayEnabled = true;
+    state.overlayViaOverwolf = false;
+    let visible = false;
+    state.overlayWindow = { isDestroyed: () => false, isVisible: () => visible, showInactive: () => { visible = true; }, hide: () => { visible = false; }, destroy() {}, webContents: { send() {} } };
+    manager.onGameflowPhase('None');
+    manager.onGameflowPhase('InProgress');
+    assert.equal(visible, false);
+    spawned.at(-1).emit('close');
+    assert.equal(visible, true);
+    manager.onGameflowPhase('None');
+    state.overlayWindow = null;
+    state.config.overlayEnabled = false;
+});
+
+test('live data that arrives after the game ended is dropped', async (t) => {
+    const sent = [];
+    state.overlayWindow = { isDestroyed: () => false, webContents: { send: (...a) => sent.push(a) } };
+    state.lastGepLiveAt = 0;
+    state.gameflowPhase = 'InProgress';
+    t.mock.method(require('../src/main/services/live-client'), 'liveClientGet', async () => { state.gameflowPhase = 'EndOfGame'; return { gameData: {} }; });
+    await manager.pollOnce();
+    assert.equal(sent.length, 0);
+    state.overlayWindow = null;
+    state.gameflowPhase = 'None';
+});
+
+const { queueStats, formatLcuRanked } = require('../src/main/services/lcu-ranked');
+const { mergeRecord } = require('../src/main/ipc/overlay-handlers');
+test('ranked stats are read from every shape the client sends', () => {
+    const q = { queueType: 'RANKED_SOLO_5x5', tier: 'GOLD', division: 'II', leaguePoints: 40, wins: 6, losses: 4 };
+    for (const reply of [{ queueMap: { RANKED_SOLO_5x5: q } }, { queues: [q] }, { RANKED_SOLO_5x5: q }]) {
+        assert.equal(formatLcuRanked(queueStats(reply, 'RANKED_SOLO_5x5')).winLose, '6W 4L');
+    }
+    assert.equal(queueStats(null, 'RANKED_SOLO_5x5'), null);
+});
+
+test('hidden losses are not a 100% win rate; the season record fills in', () => {
+    const rank = formatLcuRanked({ tier: 'GOLD', division: 'II', leaguePoints: 40, wins: 80, losses: 0 });
+    assert.equal(rank.ratio, '');
+    assert.deepEqual(stats.playerTags({ ...rank, games: 150 }, 'Ahri'), []);
+    const merged = mergeRecord(rank, { champGames: 3, seasonRecord: { winLose: '80W 70L', ratio: '53%' } });
+    assert.equal(merged.ratio, '53%');
+    assert.equal(merged.champGames, 3);
+    assert.equal('seasonRecord' in merged, false);
+});
+
+test('towers count for the team that took them, with old and new structure names', () => {
+    const o = stats.objectives([
+        { EventName: 'TurretKilled', TurretKilled: 'Turret_T2_L_03_A' },
+        { EventName: 'TurretKilled', TurretKilled: 'Turret_TChaos_L1_P3_1' },
+        { EventName: 'TurretKilled', TurretKilled: 'Turret_TOrder_L0_P2_1' },
+    ], []);
+    assert.equal(o.ORDER.towers, 2);
+    assert.equal(o.CHAOS.towers, 1);
 });

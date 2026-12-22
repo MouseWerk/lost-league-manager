@@ -76,25 +76,50 @@
 - **Live view.** Your rank, champion mastery and recent games from the running client.
 - **Lobby check.** The ranks of your party, of your champion select where the game shows names,
   and of all ten players once the game starts, with one click to OP.GG multi-search. Ranked
-  champion select keeps names hidden, as the game does.
+  champion select keeps names hidden, as the game does. Each player also gets their last games:
+  record, streak, KDA, CS and damage per minute, main role, last season's rank, and who queues
+  together.
+- **Picks and bans.** In champion select: the strongest champions of your lane that are still open,
+  what beats your lane opponent, and ban suggestions.
+- **Game summary.** During and after a game: the item gold lead as a chart, and your CS and vision
+  at 10 and 20 minutes next to your own average and your lane opponent.
+- **Queue from the app.** Open a lobby for any queue the client offers, choose your roles, find or
+  stop a match, and play again.
+- **Player notes.** Write a note about anyone you play with, and see how often you have played with
+  or against them since. Only on your PC; players whose names the game hides stay hidden.
 - **Today's session.** Games, record, LP and streak since midnight, with a break hint after two
   losses in a row.
 - **Runes and items.** The OP.GG runes, items and skill order for your champion in champion
-  select, imported into the client with one click or automatically when you lock in, plus the
+  select, and the summoner spells, set in the client with one click or automatically when you
+  lock in, plus the
   matchup against an enemy pick and how well you go with your duo.
 - **In-game overlay (beta).** On the loading screen and while you hold Tab: both teams with rank,
   win rate and tags such as One-trick or New on champ. In the game: your score, team gold and
-  objectives, timers for taken objectives, your build, and the item choices for every slot with
-  their win and pick rate. Off until you switch it on.
-- **Auto-accept**, a random owned skin in champion select, appear offline, dodge, a notification
-  when a match is found, and a Discord status with your rank and champion (never your name).
+  objectives, the gold lead as a chart, your 10 and 20 minute marks, the win rate of your matchup,
+  timers for taken objectives, your build, and the item choices for every slot with their win and
+  pick rate. Off until you switch it on.
+- **Auto-accept** (at once, or after a delay so you can still decline), a random owned skin in
+  champion select, appear offline, dodge, a notification when a match is found or it is your turn
+  to ban or pick, and a Discord status with your rank and champion (never your name).
 
 ### Stat viewer and tools
 - **Champion stats** at any level from Riot's data, including the exact attack speed growth.
 - **Item gold value.** What an item's stats are worth in gold, ability haste and penetration
   included.
-- **Tools.** Close every Riot process, repair a client that will not start, clear the Riot Client
-  cache, change the client language.
+- **Player lookup.** Rank, last season, recent form and top champions of any player, and with a Riot
+  API key the game they are in.
+- **Fix the client.** Close every Riot process, restart a frozen client window (your lobby
+  stays), clear a sign-in loop, repair game files, reconnect after a crash, check Vanguard, delete
+  the lockfile, clear the Riot Client cache, change the client language.
+- **Settings and keybinds.** Back up your game settings and restore them, also onto another account;
+  lock them so every account plays with the same ones; reset them to the defaults.
+- **Connection.** Ping to the game servers of each region, Riot's live server status, flush DNS.
+- **Performance.** Game boost (high CPU priority and the dedicated graphics card) and the client's
+  low spec mode.
+- **Clean up.** See and delete old replays, screenshots, logs and crash reports; zip your logs for
+  Riot support with passwords, tokens and account names taken out.
+- **Loot cleanup.** Turn spare champion shards into Blue Essence and open capsules that need no key,
+  with a preview first.
 
 ### The app
 - Light and dark themes, or follow Windows. Interface size from 75% to 150%, and a Roomy layout

@@ -22,6 +22,7 @@ function renameAccountRiotId(oldId, newId) {
     saveAccounts(accounts);
     require('./rank-history').renameRankHistory(oldId, newId);
     require('./matches').renameMatches(oldId, newId);
+    require('./game-recorder').renameMarks(oldId, newId);
     return changed;
 }
 

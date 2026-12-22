@@ -149,6 +149,7 @@ function setGameflowPhase(phase) {
 }
 
 function setIdle() {
+    context = {}; // the client is closed: no champion, queue or rank any more
     applyActivity(IDLE_LABEL);
 }
 

@@ -47,7 +47,7 @@
 
             <label class="auto-accept-control lol-only" data-tooltip="Accept every match the client finds" data-tooltip-pos="bottom">
                 <span class="auto-accept-switch">
-                    <input type="checkbox" id="autoAcceptToggle">
+                    <input type="checkbox" id="autoAcceptToggle" aria-label="Auto-accept">
                     <span class="slider"></span>
                 </span>
                 <span class="label-text">Auto-accept</span>
@@ -292,6 +292,7 @@
                         <section class="ov-accounts" aria-labelledby="ovAccountsTitle">
                             <h2 id="ovAccountsTitle" class="ov-section-title">Accounts</h2>
                             <div id="overviewAccounts" class="ov-account-grid"></div>
+                            <p id="overviewNoAccounts" class="overview-empty" hidden>No accounts yet. Add one in Accounts to see its week here.</p>
                         </section>
                         <aside class="ov-attention" aria-labelledby="ovAttentionTitle">
                             <h2 id="ovAttentionTitle" class="ov-section-title">Needs attention</h2>
@@ -345,6 +346,7 @@
                     <!-- Context action bar (contextual, hidden by default) -->
                     <div class="ov-action-bar" id="ovActionBar" style="display:none">
                         <button id="ovDodgeBtn"  class="action-btn danger-btn"><i class="fas fa-right-from-bracket"></i> Dodge queue</button>
+                        <button id="ovDeclineBtn" class="action-btn"><i class="fas fa-xmark"></i> Decline</button>
                         <button id="ovAcceptBtn" class="action-btn"><i class="fas fa-check"></i> Accept match</button>
                     </div>
 
@@ -363,35 +365,12 @@
                                 <span id="ovLevel" class="summoner-banner-level">1</span>
                             </div>
                             <div class="summoner-banner-info">
-                                <div id="ovName" class="summoner-banner-name">—</div>
+                                <div id="ovName" class="summoner-banner-name" translate="no">—</div>
                                 <div id="ovPrimaryRank" class="summoner-banner-rank rank-unranked">Unranked</div>
                             </div>
                             <div class="summoner-banner-spacer"></div>
                             <div id="ovHonorBadge" class="honor-badge" style="display:none"></div>
                         </div>
-                        <div class="ov-ranked-row">
-                            <div class="ov-ranked-card">
-                                <div class="ov-ranked-emblem" id="ovSoloEmblem"></div>
-                                <div class="ov-ranked-info">
-                                    <div class="ov-ranked-label">Solo/Duo</div>
-                                    <div id="ovSoloTier"   class="ov-ranked-tier rank-unranked">Unranked</div>
-                                    <div id="ovSoloLP"     class="ov-ranked-lp">—</div>
-                                    <div class="ov-lp-track"><div id="ovSoloLpBar" class="ov-lp-fill" style="width:0%"></div></div>
-                                    <div id="ovSoloRecord" class="ov-ranked-record">—</div>
-                                </div>
-                            </div>
-                            <div class="ov-ranked-card">
-                                <div class="ov-ranked-emblem" id="ovFlexEmblem"></div>
-                                <div class="ov-ranked-info">
-                                    <div class="ov-ranked-label">Flex</div>
-                                    <div id="ovFlexTier"   class="ov-ranked-tier rank-unranked">Unranked</div>
-                                    <div id="ovFlexLP"     class="ov-ranked-lp">—</div>
-                                    <div class="ov-lp-track"><div id="ovFlexLpBar" class="ov-lp-fill" style="width:0%"></div></div>
-                                    <div id="ovFlexRecord" class="ov-ranked-record">—</div>
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- Phase-aware context panel -->
                         <div id="ovContext" class="ov-context" style="display:none">
                             <div id="ovCtxLobby" style="display:none">
@@ -417,6 +396,69 @@
                                 </div>
                                 <div id="ovCtxGameStats" class="ov-ctx-sub"></div>
                             </div>
+                        </div>
+
+                        <!-- Queue controls: open a lobby, roles, find a match, play again. Filled by loadPlay() in app.js. -->
+                        <div id="ovPlay" class="ov-build" hidden>
+                            <div class="ov-players-head">
+                                <span class="ov-players-title">Play</span>
+                                <span id="ovPlayNote" class="ov-players-note"></span>
+                            </div>
+                            <div class="ov-play-row">
+                                <label id="ovPlayQueueWrap" class="ov-play-field"><span class="ov-build-label">Queue</span><select id="ovPlayQueue" class="form-control tool-select" aria-label="Queue"></select></label>
+                                <label id="ovPlayFirstWrap" class="ov-play-field"><span class="ov-build-label">First role</span><select id="ovPlayFirst" class="form-control tool-select" aria-label="First role"></select></label>
+                                <label id="ovPlaySecondWrap" class="ov-play-field"><span class="ov-build-label">Second role</span><select id="ovPlaySecond" class="form-control tool-select" aria-label="Second role"></select></label>
+                                <div class="ov-play-actions">
+                                    <button id="ovPlayLeave" type="button" class="secondary-btn">Leave lobby</button>
+                                    <button id="ovPlayStop" type="button" class="secondary-btn">Stop queue</button>
+                                    <button id="ovPlayOpen" type="button" class="secondary-btn">Open lobby</button>
+                                    <button id="ovPlayAgain" type="button" class="action-btn">Play again</button>
+                                    <button id="ovPlayStart" type="button" class="action-btn">Find match</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ov-ranked-row">
+                            <div class="ov-ranked-card">
+                                <div class="ov-ranked-emblem" id="ovSoloEmblem"></div>
+                                <div class="ov-ranked-info">
+                                    <div class="ov-ranked-label">Solo/Duo</div>
+                                    <div id="ovSoloTier"   class="ov-ranked-tier rank-unranked">Unranked</div>
+                                    <div id="ovSoloLP"     class="ov-ranked-lp">—</div>
+                                    <div class="ov-lp-track"><div id="ovSoloLpBar" class="ov-lp-fill" style="width:0%"></div></div>
+                                    <div id="ovSoloRecord" class="ov-ranked-record">—</div>
+                                </div>
+                            </div>
+                            <div class="ov-ranked-card">
+                                <div class="ov-ranked-emblem" id="ovFlexEmblem"></div>
+                                <div class="ov-ranked-info">
+                                    <div class="ov-ranked-label">Flex</div>
+                                    <div id="ovFlexTier"   class="ov-ranked-tier rank-unranked">Unranked</div>
+                                    <div id="ovFlexLP"     class="ov-ranked-lp">—</div>
+                                    <div class="ov-lp-track"><div id="ovFlexLpBar" class="ov-lp-fill" style="width:0%"></div></div>
+                                    <div id="ovFlexRecord" class="ov-ranked-record">—</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- How the running or last game went. Filled by renderGameProgress() in app.js. -->
+                        <div id="ovProgress" class="ov-build" hidden>
+                            <div class="ov-players-head">
+                                <span id="ovProgressTitle" class="ov-players-title">This game</span>
+                                <span id="ovProgressSub" class="ov-players-note"></span>
+                            </div>
+                            <div id="ovProgressTiles" class="ov-tiles"></div>
+                            <div id="ovProgressChart"></div>
+                            <div id="ovProgressMarks" class="ov-marks" hidden></div>
+                        </div>
+
+                        <!-- Champ select: strongest picks of the lane, counters and bans. Filled by loadDraftHelp() in app.js. -->
+                        <div id="ovDraft" class="ov-build" hidden>
+                            <div class="ov-players-head">
+                                <span class="ov-players-title">Picks and bans</span>
+                                <span id="ovDraftNote" class="ov-players-note"></span>
+                            </div>
+                            <div id="ovDraftBody" class="ov-draft"></div>
                         </div>
 
                         <!-- Champ select: OP.GG runes and items for the picked champion. Filled by loadChampBuild() in app.js. -->
@@ -446,6 +488,7 @@
                             <div id="ovDuo" class="ov-duo" hidden></div>
                             <div class="ov-build-actions">
                                 <span id="ovBuildNote" class="ov-build-note"></span>
+                                <button id="ovImportSpells" type="button" class="secondary-btn">Set spells</button>
                                 <button id="ovImportRunes" type="button" class="secondary-btn">Import runes</button>
                                 <button id="ovImportItems" type="button" class="secondary-btn">Import item set</button>
                             </div>
@@ -486,42 +529,241 @@
                 <div class="view-header">
                     <div class="view-title-row">
                         <h2>Tools</h2>
-                        <p class="view-sub">Quick fixes when the League client misbehaves.</p>
+                        <p class="view-sub">Fixes and helpers for League, its client and your PC.</p>
                     </div>
                 </div>
-                <div class="tools-grid">
-                    <div class="setting-card">
-                        <div class="setting-icon"><i class="fas fa-power-off"></i></div>
-                        <div class="setting-info">
-                            <h3>Close everything</h3>
-                            <p class="desc">Ends every Riot and League process, for a client that is frozen or will not close.</p>
-                            <button id="fixClientBtn" class="danger-btn">Close all processes</button>
+                <div class="tools-scroll">
+                    <section class="tools-section" id="toolsFix">
+                        <h2 class="settings-section-title">Fix the client</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-power-off"></i></div>
+                            <div class="setting-info">
+                                <h3>Close everything</h3>
+                                <p class="desc">Ends every Riot and League process, for a client that is frozen or will not close.</p>
+                                <div class="tool-actions"><button id="fixClientBtn" class="danger-btn">Close all processes</button></div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-icon"><i class="fas fa-wrench"></i></div>
-                        <div class="setting-info">
-                            <h3>Repair the client</h3>
-                            <p class="desc">Deletes the client lockfile. Helps when the client will not start, and keeps a running game open.</p>
-                            <button id="repairClientBtn" class="action-btn">Delete lockfile</button>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-rotate"></i></div>
+                            <div class="setting-info">
+                                <h3>Restart the client window</h3>
+                                <p class="desc">Reloads the League client's window. Helps with a black or frozen screen; your lobby stays.</p>
+                                <div class="tool-actions"><button id="toolRestartUiBtn" class="action-btn">Restart window</button></div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-icon"><i class="fas fa-broom"></i></div>
-                        <div class="setting-info">
-                            <h3>Clear the cache</h3>
-                            <p class="desc">Empties the Riot Client cache. Helps with a broken interface, endless loading and old notifications.</p>
-                            <button id="clearCacheBtn" class="action-btn">Clear cache</button>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-right-to-bracket"></i></div>
+                            <div class="setting-info">
+                                <h3>Fix a sign-in loop</h3>
+                                <p class="desc">Closes the Riot Client and clears its sign-in data, for a client that keeps asking you to sign in or hangs on loading. Your accounts' saved sign-ins stay in this app.</p>
+                                <div class="tool-actions"><button id="toolLoginLoopBtn" class="action-btn">Fix sign-in</button></div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="setting-card">
-                        <div class="setting-icon"><i class="fas fa-folder-open"></i></div>
-                        <div class="setting-info">
-                            <h3>App data</h3>
-                            <p class="desc">Opens the folder where Lost League Manager keeps your accounts and settings.</p>
-                            <button id="openDataFolderBtn" class="action-btn">Open folder</button>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-screwdriver-wrench"></i></div>
+                            <div class="setting-info">
+                                <h3>Repair game files</h3>
+                                <p class="desc">Asks the Riot Client to check League's files and fix broken ones. It repairs once the game is closed.</p>
+                                <div class="tool-actions"><button id="toolRepairGameBtn" class="action-btn">Repair game</button></div>
+                            </div>
                         </div>
-                    </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-plug-circle-bolt"></i></div>
+                            <div class="setting-info">
+                                <h3>Reconnect to your game</h3>
+                                <p class="desc">After a crash during a game: joins it again.</p>
+                                <div class="tool-actions"><button id="toolReconnectBtn" class="action-btn">Reconnect</button></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-shield-halved"></i></div>
+                            <div class="setting-info">
+                                <h3>Vanguard</h3>
+                                <p class="desc">Checks that Riot's anti-cheat is installed and running, and says what to do if not.</p>
+                                <div class="tool-actions"><button id="toolVanguardBtn" class="action-btn">Check Vanguard</button><button id="toolVanguardFixBtn" class="action-btn" hidden>Turn Vanguard back on</button></div>
+                                <div class="tool-result" id="toolVanguardResult" aria-live="polite"></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-wrench"></i></div>
+                            <div class="setting-info">
+                                <h3>Delete the lockfile</h3>
+                                <p class="desc">Helps when the client will not start, and keeps a running game open.</p>
+                                <div class="tool-actions"><button id="repairClientBtn" class="action-btn">Delete lockfile</button></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-broom"></i></div>
+                            <div class="setting-info">
+                                <h3>Clear the cache</h3>
+                                <p class="desc">Empties the Riot Client cache. Helps with a broken interface, endless loading and old notifications.</p>
+                                <div class="tool-actions"><button id="clearCacheBtn" class="action-btn">Clear cache</button></div>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
+                    <section class="tools-section" id="toolsSettings">
+                        <h2 class="settings-section-title">Settings and keybinds</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card tool-wide">
+                            <div class="setting-icon"><i class="fas fa-floppy-disk"></i></div>
+                            <div class="setting-info">
+                                <h3>Settings backups</h3>
+                                <p class="desc">Your keybinds, graphics and interface settings. To copy them to another account, sign in with that account and restore the backup.</p>
+                                <div class="tool-actions"><button id="toolBackupBtn" class="action-btn">Back up now</button></div>
+                                <div class="tool-list" id="toolBackupList"></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-lock"></i></div>
+                            <div class="setting-info">
+                                <h3>Lock settings</h3>
+                                <p class="desc">Makes the settings files read-only, so the game and your accounts' cloud copies cannot change them. Every account then uses the same settings.</p>
+                                <label class="setting-switch tool-switch">
+                                    <input type="checkbox" id="toolLockToggle" aria-label="Lock game settings">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-arrow-rotate-left"></i></div>
+                            <div class="setting-info">
+                                <h3>Reset settings</h3>
+                                <p class="desc">Backs up your settings, then removes them so the game starts with its defaults. Helps with a wrong resolution or a game that will not start.</p>
+                                <div class="tool-actions"><button id="toolResetSettingsBtn" class="danger-btn">Reset settings</button></div>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
+                    <section class="tools-section" id="toolsPlayer">
+                        <h2 class="settings-section-title">Look up a player</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card tool-wide">
+                            <div class="setting-icon"><i class="fas fa-magnifying-glass"></i></div>
+                            <div class="setting-info">
+                                <h3>Player lookup</h3>
+                                <p class="desc">Rank, last season, recent form and most played champions of any player. With a Riot API key it also shows the game they are in.</p>
+                                <form class="tool-actions" id="toolPlayerForm">
+                                    <input type="text" id="toolPlayerInput" class="form-control tool-player-input" placeholder="Name#TAG" aria-label="Riot ID" autocomplete="off" spellcheck="false">
+                                    <select id="toolPlayerRegion" class="form-control tool-select" aria-label="Region"></select>
+                                    <button type="submit" class="action-btn" id="toolPlayerBtn">Look up</button>
+                                </form>
+                                <div class="tool-list" id="toolPlayerList" aria-live="polite" translate="yes"></div>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
+                    <section class="tools-section" id="toolsConnection">
+                        <h2 class="settings-section-title">Connection</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card tool-wide">
+                            <div class="setting-icon"><i class="fas fa-signal"></i></div>
+                            <div class="setting-info">
+                                <h3>Ping test</h3>
+                                <p class="desc">Your latency and packet loss to the game servers of each region.</p>
+                                <div class="tool-actions"><button id="toolPingBtn" class="action-btn">Test ping</button></div>
+                                <div class="tool-list" id="toolPingList"></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-server"></i></div>
+                            <div class="setting-info">
+                                <h3>Server status</h3>
+                                <p class="desc">Riot's live status: maintenance, sign-in problems, ranked turned off.</p>
+                                <div class="tool-actions"><select id="toolStatusRegion" class="form-control tool-select" aria-label="Server"></select><button id="toolStatusBtn" class="action-btn">Check</button></div>
+                                <div class="tool-list" id="toolStatusList"></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-globe"></i></div>
+                            <div class="setting-info">
+                                <h3>Flush DNS</h3>
+                                <p class="desc">Clears Windows' address cache. Helps with many "Unable to connect" errors.</p>
+                                <div class="tool-actions"><button id="toolFlushDnsBtn" class="action-btn">Flush DNS</button></div>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
+                    <section class="tools-section" id="toolsPerformance">
+                        <h2 class="settings-section-title">Performance</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-gauge-high"></i></div>
+                            <div class="setting-info">
+                                <h3>Game boost</h3>
+                                <p class="desc">When a game starts, gives it a high CPU priority, and makes Windows run it on your dedicated graphics card.</p>
+                                <label class="setting-switch tool-switch">
+                                    <input type="checkbox" id="toolBoostToggle" aria-label="Game boost">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-feather"></i></div>
+                            <div class="setting-info">
+                                <h3>Low spec mode</h3>
+                                <p class="desc">The League client's low spec mode, for all accounts: fewer animations, less CPU. Needs the client open.</p>
+                                <label class="setting-switch tool-switch">
+                                    <input type="checkbox" id="toolLowSpecToggle" aria-label="Low spec mode">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
+                    <section class="tools-section" id="toolsCleanup">
+                        <h2 class="settings-section-title">Clean up</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card tool-wide">
+                            <div class="setting-icon"><i class="fas fa-hard-drive"></i></div>
+                            <div class="setting-info">
+                                <h3>Disk cleanup</h3>
+                                <p class="desc">Old replays, screenshots, logs and crash reports. Shows the size of each before anything is deleted.</p>
+                                <div class="tool-actions"><button id="toolScanBtn" class="action-btn">Scan</button><button id="toolCleanBtn" class="danger-btn" hidden>Delete selected</button></div>
+                                <div class="tool-list" id="toolCleanupList"></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-file-zipper"></i></div>
+                            <div class="setting-info">
+                                <h3>Logs for Riot support</h3>
+                                <p class="desc">Zips the last week of League and Riot Client logs for a support ticket. Passwords, tokens and your account names are taken out.</p>
+                                <div class="tool-actions"><button id="toolLogsBtn" class="action-btn">Save logs</button></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-folder-tree"></i></div>
+                            <div class="setting-info">
+                                <h3>Folders</h3>
+                                <p class="desc">Opens League's folders.</p>
+                                <div class="tool-actions"><button class="action-btn" data-tool-folder="game">Game</button><button class="action-btn" data-tool-folder="logs">Logs</button><button class="action-btn" data-tool-folder="replays">Replays</button></div>
+                            </div>
+                        </div>
+                        <div class="setting-card">
+                            <div class="setting-icon"><i class="fas fa-folder-open"></i></div>
+                            <div class="setting-info">
+                                <h3>App data</h3>
+                                <p class="desc">Opens the folder where Lost League Manager keeps your accounts and settings.</p>
+                                <div class="tool-actions"><button id="openDataFolderBtn" class="action-btn">Open folder</button></div>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
+                    <section class="tools-section" id="toolsLoot">
+                        <h2 class="settings-section-title">Loot</h2>
+                        <div class="tools-grid">
+                        <div class="setting-card tool-wide">
+                            <div class="setting-icon"><i class="fas fa-gem"></i></div>
+                            <div class="setting-info">
+                                <h3>Loot cleanup</h3>
+                                <p class="desc">For the account signed into the League client: turns champion shards you do not need into Blue Essence and opens capsules that need no key. Shows what you get before anything happens.</p>
+                                <div class="tool-actions"><button id="toolLootBtn" class="action-btn">Check loot</button><button id="toolLootRunBtn" class="action-btn" hidden>Disenchant and open</button></div>
+                                <div class="tool-result" id="toolLootResult" aria-live="polite"></div>
+                            </div>
+                        </div>
+                        </div>
+                    </section>
                 </div>
             </div>
 
@@ -684,6 +926,16 @@
                             </div>
                             <div class="setting-row">
                                 <div class="setting-row-info">
+                                    <h3>Set summoner spells</h3>
+                                    <p>When you lock in a champion, sets the OP.GG summoner spells. A spell you already have stays on its key.</p>
+                                </div>
+                                <label class="setting-switch">
+                                    <input type="checkbox" id="autoImportSpellsToggle" aria-label="Set summoner spells when you lock in">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-row-info">
                                     <h3>Auto-accept matches</h3>
                                     <p>Clicks Accept when the client finds a match.</p>
                                 </div>
@@ -691,6 +943,19 @@
                                     <input type="checkbox" id="autoAcceptSettingsToggle" aria-label="Auto-accept matches">
                                     <span class="slider"></span>
                                 </label>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-row-info">
+                                    <h3>Accept delay</h3>
+                                    <p>How long auto-accept waits, so you have time to decline.</p>
+                                </div>
+                                <select id="autoAcceptDelaySelect" class="form-control" aria-label="Accept delay">
+                                    <option value="0">Accept at once</option>
+                                    <option value="2">After 2 seconds</option>
+                                    <option value="4">After 4 seconds</option>
+                                    <option value="6">After 6 seconds</option>
+                                    <option value="8">After 8 seconds</option>
+                                </select>
                             </div>
                             <div class="setting-row">
                                 <div class="setting-row-info">
@@ -709,6 +974,16 @@
                                 </div>
                                 <label class="setting-switch">
                                     <input type="checkbox" id="toastOnQueuePopToggle" aria-label="Match found notification">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div class="setting-row">
+                                <div class="setting-row-info">
+                                    <h3>Your turn notification</h3>
+                                    <p>Shows a Windows notification when it is your turn to ban or pick.</p>
+                                </div>
+                                <label class="setting-switch">
+                                    <input type="checkbox" id="turnAlertsToggle" aria-label="Your turn notification">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -817,7 +1092,6 @@
                         <section id="settingsApiKey" class="settings-section">
                             <h2 class="settings-section-title">Riot API key <span class="optional-tag">optional</span></h2>
                             <p class="desc">Ranks, recent games and Quick add work without a key through OP.GG. A personal key adds mastery points and is tried first.</p>
-                            <div id="riotApiKeyNotice" class="api-key-notice" style="display:none"></div>
                             <div id="riotApiKeySavedRow" class="setting-row api-key-saved" style="display:none">
                                 <span class="api-key-saved-label"><i class="fas fa-check" aria-hidden="true"></i> Key saved</span>
                                 <div class="setting-inline">
@@ -1401,9 +1675,11 @@
     <script src="js/i18n-fr.js"></script>
     <script src="js/i18n.js"></script>
     <script src="js/ui-lib.js"></script>
+    <script src="js/overlay-stats.js"></script>
     <script src="js/select-menu.js"></script>
     <script src="js/app.js"></script>
     <script src="js/valorant-view.js"></script>
+    <script src="js/tools-view.js"></script>
 </body>
 
 </html>

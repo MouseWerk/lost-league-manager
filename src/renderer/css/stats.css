@@ -58,6 +58,10 @@
     padding: 0 6px;
 }
 .stats-grid-item {
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
     display: flex;
     flex-direction: column;
     align-items: center;

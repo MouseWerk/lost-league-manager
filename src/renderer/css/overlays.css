@@ -136,7 +136,6 @@
 .patch-notes-list li i { width: 18px; margin-top: 3px; color: var(--primary); text-align: center; flex-shrink: 0; }
 .patch-notes-item-title { font-weight: 600; }
 .patch-notes-item-body { margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.patch-notes-link { color: var(--muted); }
 
 /* ── Launch overlay ─────────────────────────────────────────────────────── */
 .launch-overlay {

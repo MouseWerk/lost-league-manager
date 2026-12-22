@@ -155,3 +155,61 @@ test('the overlay hotkey is never registered as a global shortcut', () => {
     assert.deepEqual(registered, []);
     state.overlayWindow = null;
 });
+
+test('the tray and the taskbar menu list favourites, then the last played', () => {
+    const password = encrypt('x');
+    setup({ accounts: [
+        { username: 'old', lastUsed: 1, password }, { username: 'new', lastUsed: 9, password },
+        { username: 'fav one', isFavourite: true, password },
+    ] });
+    const labels = trayMenu().map(i => i.label).filter(Boolean);
+    assert.deepEqual(labels.slice(1, 4), ['fav one', 'new', 'old']);
+    windows.updateJumpList();
+    if (process.platform !== 'win32') return;
+    assert.deepEqual(userTasks.at(-1).map(x => x.title), ['Launch fav one', 'Launch new', 'Launch old']);
+    assert.match(userTasks.at(-1)[0].arguments, /"--launch=fav one"$/, 'a name with a space stays one argument');
+});
+
+test('opening from the tray restores a minimized window', () => {
+    setup();
+    let restored = 0;
+    state.mainWindow.isMinimized = () => true;
+    state.mainWindow.restore = () => { restored++; };
+    windows.createTray();
+    state.tray.emit('click');
+    assert.equal(restored, 1);
+});
+
+test('the window menu offers what fits the window: restore or minimize', () => {
+    const on = (minimized) => windows.windowMenuTemplate({ isMinimized: () => minimized })
+        .filter(i => i.enabled !== false && i.label).map(i => i.label);
+    assert.deepEqual(on(false), ['Minimize', 'Close to tray', 'Quit']);
+    assert.deepEqual(on(true), ['Restore', 'Close to tray', 'Quit']);
+});
+
+test('the app ID matches the installer, or a pinned icon would not be ours', () => {
+    const main = require('fs').readFileSync(require('path').join(__dirname, '../src/main/main.js'), 'utf8');
+    assert.ok(main.includes(`setAppUserModelId?.('${require('../package.json').build.appId}')`));
+});
+
+test('Alt+Space and a right-click on the top bar open the window menu', () => {
+    setup();
+    let opened = 0;
+    const build = fakeElectron.Menu.buildFromTemplate;
+    fakeElectron.Menu.buildFromTemplate = (template) => ({ template, popup: () => { opened++; } });
+    try {
+        windows.createMainWindow();
+        const win = state.mainWindow;
+        const e = { preventDefault() {} };
+        const key = (over) => win.webContents.emit('before-input-event', e, { type: 'keyDown', alt: true, control: false, code: 'Space', ...over });
+        key({ alt: false });
+        key({ control: true }); // AltGr+Space types a character
+        assert.equal(opened, 0);
+        key({});
+        assert.equal(opened, 1);
+        win.emit('system-context-menu', e, { x: 1, y: 1 });
+        assert.equal(opened, 2);
+    } finally {
+        fakeElectron.Menu.buildFromTemplate = build;
+    }
+});

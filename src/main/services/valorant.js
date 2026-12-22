@@ -432,6 +432,12 @@ async function glz(ctx, endpoint) {
     }
 }
 
+// The first of the regions that is on this shard (na has na, br and latam),
+// else the shard's own: another region's game servers never answer.
+function regionOnShard(shard, ...regions) {
+    return regions.find((r) => SHARD_OF_REGION[r] === shard) || shard;
+}
+
 // Which account is signed into the Riot Client, with what it needs to ask
 // Valorant's servers: { username, tokens, shard, region, version } or null.
 async function signedInContext() {
@@ -447,7 +453,7 @@ async function signedInContext() {
         || (SHARDS.includes(affinity) ? affinity : null)
         || rec?.shard
         || SHARD_OF_REGION[regionFor(acc?.region)];
-    const region = rec?.region || (shard === 'eu' || shard === 'kr' || shard === 'ap' ? shard : regionFor(acc?.region));
+    const region = regionOnShard(shard, rec?.region, regionFor(acc?.region));
     return { username: acc?.username || user.username, saved: !!acc, tokens, shard, region, version: await getClientVersion() };
 }
 
@@ -467,7 +473,7 @@ async function captureWith(ctx) {
     if (!mmr) {
         for (const s of SHARDS.filter((x) => x !== ctx.shard)) {
             const r = await pd({ ...ctx, shard: s }, 'GET', `/mmr/v1/players/${puuid}`).catch(() => null);
-            if (r) { ctx.shard = s; mmr = r; break; }
+            if (r) { ctx.shard = s; ctx.region = regionOnShard(s, ctx.region); mmr = r; break; }
         }
     }
     const [history, wallet, front, skins, chromas, agents, loadout] = await Promise.all([
@@ -482,12 +488,8 @@ async function captureWith(ctx) {
     const old = getRecord(ctx.username) || {};
     const known = new Map((old.matches || []).map((m) => [m.id, m]));
     const ids = (Array.isArray(history?.History) ? history.History : []).map((h) => h?.MatchID).filter(isUuid).slice(0, MATCHES_KEPT);
-    const matches = [];
-    for (const id of ids) {
-        if (known.has(id)) { matches.push(known.get(id)); continue; }
-        const m = parseMatch(await pd(ctx, 'GET', `/match-details/v1/matches/${id}`).catch(() => null), puuid);
-        if (m) matches.push(m);
-    }
+    const matches = (await Promise.all(ids.map(async (id) => known.get(id)
+        || parseMatch(await pd(ctx, 'GET', `/match-details/v1/matches/${id}`).catch(() => null), puuid)))).filter(Boolean);
     const now = Date.now();
     const rank = parseMmr(mmr);
     const parsed = {
@@ -607,6 +609,7 @@ async function equip(username, guns) {
     return { success: true, loadout: next };
 }
 
+const MAX_SETS = 30;
 // Saved sets: a name, an optional agent, and the guns.
 function saveSet(username, { id, name, agentId = null, guns }) {
     const cleanName = String(name || '').trim().slice(0, 40);
@@ -618,12 +621,14 @@ function saveSet(username, { id, name, agentId = null, guns }) {
     }
     if (!Object.keys(g).length) return { success: false, message: 'The set has no skins' };
     const setId = isUuid(id) ? id : require('crypto').randomUUID();
+    const others = (getRecord(username)?.sets || []).filter((s) => s.id !== setId);
+    if (others.length >= MAX_SETS) return { success: false, message: `${MAX_SETS} sets is the limit. Delete one first.` };
     const rec = updateRecord(username, (r) => {
         const sets = (r.sets || []).filter((s) => s.id !== setId);
         // One set per agent: the agent moves to the new set.
         if (agentId) for (const s of sets) if (s.agentId === agentId) s.agentId = null;
         sets.push({ id: setId, name: cleanName, agentId, guns: g });
-        return { ...r, sets: sets.slice(-30) };
+        return { ...r, sets };
     });
     return { success: true, sets: rec.sets };
 }
@@ -714,6 +719,8 @@ async function pregameTick() {
     const set = (getRecord(ctx.username)?.sets || []).find((s) => s.agentId === me.CharacterID);
     if (!set) return;
     const res = await equip(ctx.username, set.guns).catch((e) => ({ success: false, message: e.message }));
+    // Not equipped (a slow answer): the next tick tries again, a few times.
+    if (!res.success && watchState.matchId === matchId && (watchState.tries = (watchState.tries || 0) + 1) < 3) watchState.applied = null;
     console.log(`[Valorant] Set "${set.name}" for the locked agent:`, res.success ? 'equipped' : res.message);
 }
 
@@ -738,5 +745,5 @@ module.exports = {
     getContent, cachedContent, setContentForTests, contentPath, trimContent, indexContent,
     signedInContext, captureForAccount, henrikRank,
     loadoutView, equip, saveSet, deleteSet,
-    startAgentWatch, stopAgentWatch, agentWatchTick, presenceLoopState,
+    startAgentWatch, stopAgentWatch, agentWatchTick, presenceLoopState, valorantLoopState, regionOnShard,
 };

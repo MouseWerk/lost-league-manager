@@ -10,6 +10,12 @@ function register() {
         return { ...data, attackSpeedRatio: await championData.getAttackSpeedRatio(champKey) };
     });
 
+    // { itemId: full price } for the overlay's item gold.
+    ipcMain.handle('get-item-prices', async () => {
+        await itemData.whenReady();
+        return itemData.getItemPrices();
+    });
+
     ipcMain.handle('get-item-list', async () => {
         await itemData.whenReady();
         return itemData.getItemList();

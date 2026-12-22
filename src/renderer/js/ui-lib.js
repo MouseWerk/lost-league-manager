@@ -124,13 +124,15 @@
   // ── Today and goal ─────────────────────────────────────────────────────────
   // Ladder position on the same scale as the main process's rank history
   // (src/main/services/rank-history.js): 400 per tier, 100 per division.
+  // Master, Grandmaster and Challenger share one ladder of LP.
   const LADDER = ["iron", "bronze", "silver", "gold", "platinum", "emerald", "diamond", "master", "grandmaster", "challenger"];
+  const APEX_SCORE = LADDER.indexOf("master") * 400;
   function ladderScore(tierText, lp = 0) {
     const parts = String(tierText || "").trim().toLowerCase().split(/\s+/);
     const idx = LADDER.indexOf(parts[0]);
     if (idx === -1) return null;
     const div = APEX_TIERS.has(parts[0]) ? 0 : (DIVISION_ORDER[parts[1]] || 1) - 1; // IV = 0 ... I = 3
-    return idx * 400 + div * 100 + (Number(lp) || 0);
+    return Math.min(idx * 400, APEX_SCORE) + div * 100 + (Number(lp) || 0);
   }
 
   // LP and games since local midnight, from rank history entries
@@ -161,23 +163,31 @@
   // Progress toward a goal rank ("DIAMOND IV", "MASTER"), from the first
   // history entry (or one tier below the goal) to the goal.
   function goalProgress(history, goalRank) {
-    const goal = ladderScore(goalRank, 0);
+    const goalTier = String(goalRank || "").trim().toLowerCase().split(/\s+/)[0];
+    // Grandmaster and Challenger need at least this much LP, and a place among
+    // the best of the server: only the tier itself says you are there.
+    const goal = ladderScore(goalRank, { grandmaster: 200, challenger: 500 }[goalTier] || 0);
     if (goal === null) return null;
     const list = Array.isArray(history) ? history : [];
-    const current = list.length ? list[list.length - 1].score : null;
+    const last = list[list.length - 1];
+    const current = last ? last.score : null;
     if (current === null) return { goal, current: null, left: null, pct: 0, reached: false };
     let start = list[0].score;
     if (start >= goal) start = Math.min(current, goal - 400);
+    const lastTier = LADDER.indexOf(String(last.tier || "").toLowerCase());
+    const reached = LADDER.indexOf(goalTier) > LADDER.indexOf("master") ? lastTier >= LADDER.indexOf(goalTier) : current >= goal;
     const span = Math.max(1, goal - start);
     const pct = Math.max(0, Math.min(100, Math.round(((current - start) / span) * 100)));
-    return { goal, current, left: Math.max(0, goal - current), pct, reached: current >= goal };
+    return { goal, current, left: Math.max(0, goal - current), pct, reached };
   }
 
   // A ladder score back to words: 1257 -> "Gold IV 57 LP", 2950 -> "Master 150 LP".
-  function scoreLabel(score) {
+  // Above Master the score cannot tell the tier: pass it when it is known.
+  function scoreLabel(score, tierName) {
     const s = Math.max(0, Math.round(score || 0));
-    const idx = Math.min(LADDER.length - 1, Math.floor(s / 400));
-    const tier = LADDER[idx].charAt(0).toUpperCase() + LADDER[idx].slice(1);
+    const idx = Math.min(LADDER.indexOf("master"), Math.floor(s / 400));
+    const name = APEX_TIERS.has(LADDER[idx]) && APEX_TIERS.has(String(tierName || "").toLowerCase()) ? String(tierName).toLowerCase() : LADDER[idx];
+    const tier = name.charAt(0).toUpperCase() + name.slice(1);
     const rest = s - idx * 400;
     if (APEX_TIERS.has(LADDER[idx])) return `${tier} ${rest} LP`;
     return `${tier} ${["IV", "III", "II", "I"][Math.floor(rest / 100)]} ${rest % 100} LP`;
@@ -217,10 +227,10 @@
       const inside = list.filter((e) => e.ts >= from && e.ts <= to);
       const before = list.filter((e) => e.ts < from).pop();
       const pts = [];
-      if (before) pts.push({ ts: from, score: before.score });
-      pts.push(...inside.map((e) => ({ ts: e.ts, score: e.score })));
+      if (before) pts.push({ ts: from, score: before.score, tier: before.tier });
+      pts.push(...inside.map((e) => ({ ts: e.ts, score: e.score, tier: e.tier })));
       if (!pts.length) continue;
-      pts.push({ ts: to, score: pts[pts.length - 1].score });
+      pts.push({ ts: to, score: pts[pts.length - 1].score, tier: pts[pts.length - 1].tier });
       for (const p of pts) {
         min = Math.min(min, p.score);
         max = Math.max(max, p.score);
@@ -239,14 +249,14 @@
     const y = (s) => h - pad - ((s - min) / (max - min)) * (h - pad * 2);
     const ticks = [];
     for (let s = Math.ceil(min / 400) * 400; s <= max; s += 400) {
-      const tier = LADDER[Math.floor(s / 400)];
+      const tier = s > APEX_SCORE ? `${s - APEX_SCORE} LP` : LADDER[Math.floor(s / 400)];
       if (tier) ticks.push({ y: y(s), score: s, tier: tier.charAt(0).toUpperCase() + tier.slice(1) });
     }
     return {
       min,
       max,
       ticks,
-      series: series.map((s) => ({ key: s.key, points: s.pts.map((p) => ({ x: x(p.ts), y: y(p.score), ts: p.ts, score: p.score })) })),
+      series: series.map((s) => ({ key: s.key, points: s.pts.map((p) => ({ x: x(p.ts), y: y(p.score), ts: p.ts, score: p.score, tier: p.tier })) })),
     };
   }
 
@@ -450,8 +460,9 @@
         tracked += 1;
         if (w.wins !== null) { wins += w.wins; losses += w.losses; }
       }
-      const b = Number(r.acc?.status?.wallet?.be);
-      if (Number.isFinite(b)) { be += b; beKnown = true; }
+      const raw = r.acc?.status?.wallet?.be;
+      const b = Number(raw);
+      if (raw != null && Number.isFinite(b)) { be += b; beKnown = true; }
     }
     const games = wins + losses;
     return {

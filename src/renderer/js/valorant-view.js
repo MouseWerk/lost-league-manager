@@ -219,8 +219,11 @@ async function refreshValorant() {
     const res = await window.electronAPI.valorantRefresh(acc.username);
     if (!res?.success) showToast(res?.message || "Could not read Valorant", "info");
     else showToast(res.source === "henrik" ? "Rank read from HenrikDev" : "Valorant read from the client", "success");
-    _valViewFor = null;
-    await renderValorantPanel(acc);
+    // Another account may have been picked while this one was read.
+    if (_profileUsername === acc.username) {
+      _valViewFor = null;
+      await renderValorantPanel(acc);
+    }
   } finally {
     btn.disabled = false;
   }
@@ -242,6 +245,7 @@ async function openLoadout() {
   const acc = selectedAccount();
   if (!acc) return;
   const res = await window.electronAPI.valorantLoadout(acc.username);
+  if (_profileUsername !== acc.username) return; // another account was picked meanwhile
   if (!res?.success) {
     showToast(res?.message || "Could not read the loadout", "info");
     return;
@@ -252,6 +256,7 @@ async function openLoadout() {
   const auto = document.getElementById("loadoutAutoSets");
   const cfg = await window.electronAPI.getConfig();
   auto.checked = !!cfg.valorantAutoSets;
+  document.getElementById("loadoutFilter").value = "";
   renderLoadout();
   renderSets();
   openLayer(document.getElementById("loadoutModal"), { onEscape: closeLoadout });
@@ -336,6 +341,8 @@ function renderSkinPicker() {
       if (l.id === (pick.levelId || skin.levels[skin.levels.length - 1].id)) o.selected = true;
       sel.appendChild(o);
     });
+    // Kept in the pick: choosing a chroma draws this again.
+    sel.addEventListener("change", () => { pick.levelId = sel.value; });
     row.appendChild(sel);
     detail.appendChild(row);
   }
@@ -363,14 +370,16 @@ async function equipPick() {
 }
 
 async function sendGuns(guns, okText) {
-  const res = await window.electronAPI.valorantEquip(_loadout.username, guns);
+  const lo = _loadout; // the dialog may be closed before Valorant answers
+  if (!lo) return;
+  const res = await window.electronAPI.valorantEquip(lo.username, guns).catch((e) => ({ success: false, message: e.message }));
   if (!res?.success) {
     showToast(res?.message || "Valorant did not take the loadout", "error");
     return;
   }
-  for (const w of _loadout.weapons) if (res.loadout?.[w.id]) w.equipped = res.loadout[w.id];
+  for (const w of lo.weapons) if (res.loadout?.[w.id]) w.equipped = res.loadout[w.id];
   showToast(okText, "success");
-  renderLoadout();
+  if (_loadout === lo) renderLoadout();
 }
 
 // Saved sets: the whole current loadout under a name, optionally for an agent.
@@ -381,6 +390,7 @@ function renderSets() {
   for (const s of sets) {
     const row = el("div", "loadout-set");
     const t = el("span", "loadout-set-name", s.name);
+    t.setAttribute("translate", "no");
     row.appendChild(t);
     row.appendChild(el("span", "loadout-set-agent", s.agent ? `for ${s.agent}` : ""));
     const apply = el("button", "action-btn", "Equip");
@@ -464,14 +474,17 @@ function initValorant() {
         if (res?.success) {
           _valView = { ..._valView, sets: (_valView?.sets || []).filter((s) => s.id !== del.dataset.deleteSet) };
           renderSets();
-        }
-      });
+        } else showToast(res?.message || "Could not delete the set", "error");
+      }).catch((err) => showToast(err.message, "error"));
     }
   });
   document.getElementById("loadoutFilter")?.addEventListener("input", () => _loadout && renderSkinPicker());
   document.getElementById("loadoutSaveSetBtn")?.addEventListener("click", saveCurrentAsSet);
   document.getElementById("loadoutAutoSets")?.addEventListener("change", async (e) => {
     const res = await window.electronAPI.setConfig({ valorantAutoSets: e.target.checked });
-    if (res && res.success === false) showToast(res.message || "Could not save", "error");
+    if (res && res.success === false) {
+      e.target.checked = !e.target.checked;
+      showToast(res.message || "Could not save", "error");
+    }
   });
 }

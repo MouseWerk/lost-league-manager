@@ -6,6 +6,52 @@ const { lockDownWindow } = require('./security');
 
 let _launchCallback = null;
 
+// Visible, not minimized, in front: from the tray, a notification or a second start.
+function showMainWindow() {
+    const win = state.mainWindow;
+    if (!win || win.isDestroyed?.()) return;
+    win.show();
+    if (win.isMinimized?.()) win.restore();
+    win.focus();
+}
+
+// Favourites, then the ones played last: the tray and the taskbar menu have
+// room for a few accounts only.
+function accountsForMenus(max) {
+    const { loadAccounts } = require('./services/storage');
+    return [...loadAccounts()]
+        .sort((a, b) => (b.isFavourite ? 1 : 0) - (a.isFavourite ? 1 : 0) || (b.lastUsed || 0) - (a.lastUsed || 0))
+        .slice(0, max);
+}
+
+// A frameless window has no system menu of its own. This is the same one, for
+// Alt+Space, a right-click on the top bar and Shift+right-click in the taskbar.
+const WM_TASKBAR_MENU = 0x0313;
+function windowMenuTemplate(win) {
+    const minimized = !!win.isMinimized?.();
+    return [
+        { label: t('Restore'), enabled: minimized, click: showMainWindow },
+        { label: t('Minimize'), enabled: !minimized, click: () => win.minimize() },
+        { type: 'separator' },
+        { label: t('Close to tray'), accelerator: 'Alt+F4', click: () => win.close() },
+        { label: t('Quit'), click: () => { app.isQuiting = true; app.quit(); } },
+    ];
+}
+
+function addWindowMenu(win) {
+    const open = (at) => Menu.buildFromTemplate(windowMenuTemplate(win)).popup({ window: win, ...at });
+    win.on('system-context-menu', (e) => {
+        e.preventDefault();
+        open(); // at the mouse pointer
+    });
+    win.webContents.on('before-input-event', (e, input) => {
+        if (input.type !== 'keyDown' || !input.alt || input.control || input.code !== 'Space') return;
+        e.preventDefault();
+        open({ x: 8, y: 8 });
+    });
+    win.hookWindowMessage?.(WM_TASKBAR_MENU, () => open());
+}
+
 function setLaunchCallback(fn) {
     _launchCallback = fn;
 }
@@ -24,6 +70,8 @@ function createMainWindow() {
         frame: false,
         transparent: true,
         resizable: false,
+        maximizable: false,
+        fullscreenable: false,
         show: false,
         icon: path.join(__dirname, '../renderer/assets/logo.ico'),
         webPreferences: {
@@ -37,6 +85,7 @@ function createMainWindow() {
     });
 
     lockDownWindow(state.mainWindow);
+    addWindowMenu(state.mainWindow);
     state.mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
 
     state.mainWindow.once('ready-to-show', () => {
@@ -61,17 +110,34 @@ function createMainWindow() {
     });
 }
 
+const OVERLAY_WIDTH = 384; // .ov-root in overlay.css; the page sets the height
+
+// Top right of the main screen.
+function defaultOverlayPosition() {
+    const { width } = screen.getPrimaryDisplay().workAreaSize;
+    return { x: width - OVERLAY_WIDTH - 16, y: 16 };
+}
+
+// The last place the player dragged it to, as long as a screen still shows
+// the bar there (an unplugged monitor left it out of sight).
+function overlayPosition() {
+    const { overlayX: x, overlayY: y } = state.config;
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return defaultOverlayPosition();
+    const screens = screen.getAllDisplays?.() || [];
+    const visible = !screens.length || screens.some(({ bounds: b }) =>
+        x + OVERLAY_WIDTH > b.x + 80 && x < b.x + b.width - 80 && y >= b.y - 20 && y < b.y + b.height - 40);
+    return visible ? { x, y } : defaultOverlayPosition();
+}
+
 function createOverlayWindow(owOverlay, onReady = null) {
-    const { width: sw } = screen.getPrimaryDisplay().workAreaSize;
-    const w = 388; // .ov-root in overlay.css plus its padding; the page sets the height
-    // The last place the player dragged it to, else the top right.
-    const saved = Number.isInteger(state.config.overlayX) && Number.isInteger(state.config.overlayY);
+    const w = OVERLAY_WIDTH;
+    const { x, y } = overlayPosition();
     const opts = {
         name: 'overlay',
         width: w,
         height: 62,
-        x: saved ? state.config.overlayX : sw - w - 16,
-        y: saved ? state.config.overlayY : 16,
+        x,
+        y,
         transparent: true,
         frame: false,
         resizable: false,
@@ -132,6 +198,8 @@ function createOverlayWindow(owOverlay, onReady = null) {
                 locked:  state.config.overlayLocked  || false,
                 csGoal:  state.config.overlayCsGoal  || 8,
             });
+            // The page starts with no phase; one sent before it had loaded is lost.
+            state.overlayWindow.webContents.send('overlay-phase', state.gameflowPhase || 'None');
         };
         state.overlayWindow.webContents.on('did-finish-load', () => {
             sendInit();
@@ -171,13 +239,11 @@ function createOverlayWindow(owOverlay, onReady = null) {
 // vault is locked it names no accounts; the launch itself (launchFromOutside)
 // shows the window, or keeps it hidden for minimize-on-launch accounts.
 function buildTrayMenu() {
-    const showMain = () => { if (state.mainWindow) { state.mainWindow.show(); state.mainWindow.focus(); } };
     let acctItems;
     if (launchModule().isVaultLocked()) {
         acctItems = [{ label: t('Unlock to see your accounts'), enabled: false }];
     } else {
-        const { loadAccounts } = require('./services/storage');
-        acctItems = loadAccounts().slice(0, 10).map(acc => ({
+        acctItems = accountsForMenus(10).map(acc => ({
             label: `${acc.label || acc.username}${acc.region ? '  ' + acc.region.toUpperCase() : ''}`,
             click: () => { if (_launchCallback) _launchCallback(acc.username); },
         }));
@@ -188,7 +254,7 @@ function buildTrayMenu() {
         { type: 'separator' },
         ...acctItems,
         { type: 'separator' },
-        { label: t('Open'), click: showMain },
+        { label: t('Open'), click: showMainWindow },
         { type: 'separator' },
         { label: t('Quit'), click: () => { app.isQuiting = true; app.quit(); } },
     ]);
@@ -198,11 +264,8 @@ function createTray() {
     const iconPath = path.join(__dirname, '../renderer/assets/logo.ico');
     state.tray = new Tray(iconPath);
     state.tray.setToolTip('Lost League Manager');
-    const showMain = () => {
-        if (state.mainWindow) { state.mainWindow.show(); state.mainWindow.focus(); }
-    };
-    state.tray.on('click',        showMain);
-    state.tray.on('double-click', showMain);
+    state.tray.on('click',        showMainWindow);
+    state.tray.on('double-click', showMainWindow);
     state.tray.on('right-click',  () => state.tray.popUpContextMenu(buildTrayMenu()));
 }
 
@@ -210,12 +273,11 @@ function createTray() {
 // while the vault is locked; it is rebuilt on the next accounts update.
 function updateJumpList() {
     if (process.platform !== 'win32') return;
-    const { loadAccounts } = require('./services/storage');
-    const accounts = require('./services/vault').isVaultEnabled() ? [] : loadAccounts();
+    const accounts = require('./services/vault').isVaultEnabled() ? [] : accountsForMenus(5);
 
-    const tasks = accounts.slice(0, 5).map(acc => {
-        let args = `--launch=${acc.username}`;
-        if (!app.isPackaged) args = `. --launch=${acc.username}`;
+    const tasks = accounts.map(acc => {
+        let args = `"--launch=${acc.username}"`; // quoted: a name may hold a space
+        if (!app.isPackaged) args = `"${app.getAppPath?.() || '.'}" ${args}`;
         return {
             program: process.execPath,
             arguments: args,
@@ -241,6 +303,8 @@ function broadcastAccountsUpdate() {
 }
 
 module.exports = {
+    defaultOverlayPosition, overlayPosition,
+    showMainWindow, windowMenuTemplate,
     createMainWindow,
     createOverlayWindow,
     createTray,

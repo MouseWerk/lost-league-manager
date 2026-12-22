@@ -55,10 +55,6 @@
 .optional-tag { color: var(--muted); font-family: var(--font-ui); font-size: 13px; font-weight: 500; }
 /* A second key inside one section (HenrikDev under the Riot API key). */
 .settings-subtitle { display: flex; align-items: center; gap: 10px; margin: 22px 0 4px; font-size: 15px; font-weight: 600; }
-.settings-section.is-wip > *:not(.settings-section-title) { opacity: 0.6; }
-/* In development: the switches show off and cannot be used. */
-.settings-section.is-wip input:disabled + .slider { background: var(--line); cursor: not-allowed; }
-.settings-section.is-wip input:disabled + .slider::before { transform: none; }
 
 .setting-row {
     display: flex;
@@ -145,15 +141,6 @@
 /* Riot API key */
 .api-key-input { flex: 1; min-width: 0; font-family: var(--font-ui); letter-spacing: 0.02em; }
 .api-key-saved-label { display: inline-flex; align-items: center; gap: 8px; color: var(--success); font-weight: 600; }
-.api-key-notice {
-    display: flex;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: var(--radius);
-    background: var(--warning-soft);
-    color: var(--warning);
-    font-size: 13px;
-}
 
 /* About */
 .about-row { display: flex; align-items: center; gap: 14px; padding: 8px 0 16px; }
@@ -209,3 +196,51 @@
 .setting-info h3 { font-family: var(--font-display); font-weight: 700; font-size: 18px; }
 .setting-info .desc { margin: 0 0 8px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .setting-info button { margin-top: auto; }
+.tools-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding-right: 4px;
+}
+.tools-section { display: flex; flex-direction: column; gap: 12px; }
+.tools-scroll .tools-grid { flex: none; overflow: visible; }
+.setting-card.tool-wide { grid-column: 1 / -1; }
+.tool-actions { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tool-actions button { margin-top: 0; }
+.tool-select { width: auto; min-width: 150px; }
+.tool-player-input { flex: 1; min-width: 180px; max-width: 320px; margin: 0; }
+.tool-switch { margin-top: auto; }
+.tool-result { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.tool-result:empty, .tool-list:empty { display: none; }
+.tool-result .good { color: var(--success); }
+.tool-result .bad { color: var(--danger); }
+.tool-result .warn { color: var(--warning); }
+.tool-list {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 6px;
+    font-size: 13px;
+}
+.tool-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px;
+    border-radius: var(--radius);
+    background: var(--bg);
+}
+.tool-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tool-row-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-row-sub { color: var(--muted); font-size: 12px; }
+.tool-row-value { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.tool-row-value.good { color: var(--success); }
+.tool-row-value.warn { color: var(--warning); }
+.tool-row-value.bad { color: var(--danger); }
+.tool-row button { margin-top: 0; padding: 4px 10px; font-size: 12px; }
+.tool-row input[type="checkbox"] { margin: 0; }
+.tool-row-check { cursor: pointer; }

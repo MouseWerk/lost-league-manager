@@ -137,6 +137,8 @@ function callTool(name, args) {
 }
 
 async function callToolNow(name, args) {
+    // OP.GG may have said "busy" while this one waited for a slot.
+    if (Date.now() < busyUntil) throw new Error(BUSY_MESSAGE);
     let res;
     try {
         res = await axios.post(OPGG_MCP_URL,
@@ -193,7 +195,12 @@ function parseRiotIdInput(input) {
 
     const url = raw.match(/op\.gg\/(?:[a-z]{2}\/)?(?:lol\/)?summoners\/([a-z0-9]+)\/([^/?#\s]+)/i);
     if (url) {
-        const slug = decodeURIComponent(url[2].replace(/\+/g, ' '));
+        let slug;
+        try {
+            slug = decodeURIComponent(url[2].replace(/\+/g, ' '));
+        } catch {
+            return null; // a stray % in the link
+        }
         const dash = slug.lastIndexOf('-');
         if (dash <= 0) return null;
         return { gameName: slug.slice(0, dash).trim(), tagLine: slug.slice(dash + 1).trim(), region: url[1].toLowerCase() };
@@ -232,6 +239,16 @@ function formatLeagueStat(stat) {
     };
 }
 
+function newestSeason(list) {
+    return (Array.isArray(list) ? list : []).reduce((best, s) => (!best || (s?.season_id || 0) > best.season_id ? s : best), null);
+}
+
+// "Gold II" from a list of { game_type, <key>: { tier, division, lp } }, or ''.
+function soloTier(entries, key) {
+    const e = (Array.isArray(entries) ? entries : []).find((x) => x?.game_type === 'SOLORANKED');
+    return formatLeagueStat({ tier_info: e?.[key] })?.tier || '';
+}
+
 // ── Public API ───────────────────────────────────────────────────────────────
 
 async function getProfile(gameName, tagLine, region) {
@@ -249,6 +266,11 @@ async function getProfile(gameName, tagLine, region) {
                 'data.summoner.league_stats[].{game_type,win,lose}',
                 'data.summoner.league_stats[].tier_info.{tier,division,lp}',
                 'data.summoner.most_champions.champion_stats[].{id,champion_name,play,win}',
+                'data.summoner.previous_season_tiers[].season_id',
+                'data.summoner.previous_season_tiers[].rank_entries[].game_type',
+                'data.summoner.previous_season_tiers[].rank_entries[].rank_info.{tier,division,lp}',
+                'data.summoner.current_season_high_tiers.rank_entries[].game_type',
+                'data.summoner.current_season_high_tiers.rank_entries[].high_rank_info.{tier,division,lp}',
             ],
         });
         const s = parsed?.data?.summoner;
@@ -291,6 +313,9 @@ async function getProfile(gameName, tagLine, region) {
                 games: c.play || 0,
                 wins: c.win || 0,
             })),
+            // Solo rank at the end of last season, and the best one this season.
+            lastSeason:  soloTier(newestSeason(s.previous_season_tiers)?.rank_entries, 'rank_info'),
+            peak:        soloTier(s.current_season_high_tiers?.rank_entries, 'high_rank_info'),
             iconSrc:     s.profile_image_url || null,
             level:       s.level != null ? String(s.level) : '',
             source:      'opgg',
@@ -360,7 +385,7 @@ async function getChampionBuild(champKey, position, mode = 'ranked') {
         const name = String(main?.data?.summary?.positions?.[0]?.name || 'MID').toLowerCase();
         pos = BUILD_POSITIONS.includes(name) ? name : 'mid';
     }
-    return cached(`build2:${gameMode}:${champion}:${pos}`, async () => {
+    return cached(`build3:${gameMode}:${champion}:${pos}`, async () => {
         const parsed = await callTool('lol_get_champion_analysis', {
             game_mode: gameMode, champion, position: pos,
             desired_output_fields: [
@@ -372,6 +397,7 @@ async function getChampionBuild(champKey, position, mode = 'ranked') {
                 'data.fifth_items[].{ids[],play,win,pick_rate}',
                 'data.sixth_items[].{ids[],play,win,pick_rate}',
                 'data.skill_masteries.{ids[]}',
+                'data.summoner_spells.{ids[]}',
             ],
         });
         const d = parsed?.data || {};
@@ -404,7 +430,7 @@ async function getChampionBuild(champKey, position, mode = 'ranked') {
         };
         const skills = (Array.isArray(d.skill_masteries?.ids) ? d.skill_masteries.ids : []).filter((s) => /^[QWER]$/.test(s));
         if (!runes && !items.core.length) throw new Error('OP.GG has no build for this champion yet');
-        return { champion: champKey, position: pos, mode: gameMode, runes, items, skills };
+        return { champion: champKey, position: pos, mode: gameMode, runes, items, skills, spells: ids(d.summoner_spells?.ids).slice(0, 2) };
     });
 }
 
@@ -476,13 +502,55 @@ async function getSynergies(champKey, myPosition, allyPosition) {
     });
 }
 
+// ── Draft help (champion select) ────────────────────────────────────────────
+
+const percent = (v) => (Number.isFinite(v) ? Math.round(v * 1000) / 10 : null);
+
+// The champions of a lane, strongest first: [{ champion, tier (0 = best),
+// rank, winRate, pickRate, banRate, games }].
+async function getLaneMeta(position) {
+    if (!BUILD_POSITIONS.includes(position)) throw new Error('Unknown position');
+    return cached(`meta:${position}`, async () => {
+        const res = await callTool('lol_list_lane_meta_champions', {
+            position,
+            desired_output_fields: [`data.positions.${position}[].{champion,tier,rank,win_rate,pick_rate,ban_rate,play}`],
+        });
+        return (res?.data?.positions?.[position] || []).filter((c) => c?.champion).map((c) => ({
+            champion: c.champion,
+            tier: c.tier ?? null,
+            rank: c.rank || 999,
+            winRate: percent(c.win_rate),
+            pickRate: percent(c.pick_rate),
+            banRate: percent(c.ban_rate),
+            games: c.play || 0,
+        })).sort((a, b) => a.rank - b.rank);
+    });
+}
+
+// The champions that beat a champion in its lane, best first:
+// [{ champion, championId, winRate (of the counter), games }].
+async function getCounters(champKey, position) {
+    const champion = champArg(champKey);
+    if (!BUILD_POSITIONS.includes(position)) throw new Error('Unknown position');
+    return cached(`counters:${champion}:${position}`, async () => {
+        const res = await callTool('lol_get_champion_analysis', {
+            game_mode: 'ranked', champion, position,
+            desired_output_fields: ['data.weak_counters[].{champion_id,champion_name,counter_win_rate,play}'],
+        });
+        return (res?.data?.weak_counters || []).filter((c) => c?.champion_id).map((c) => ({
+            champion: c.champion_name || '', championId: c.champion_id, winRate: percent(c.counter_win_rate), games: c.play || 0,
+        }));
+    });
+}
+
 // Both teams of one game (the games dialog), by the id and start time that
 // lol_list_summoner_matches returned.
 async function getGameDetail(gameName, tagLine, region, gameId, createdAtIso) {
     const opggRegion = toOpggRegion(region);
     if (!opggRegion) throw new Error('OP.GG does not cover this region');
     const riotId = `${gameName}#${tagLine}`;
-    return cached(`game:${opggRegion}:${gameId}`, async () => {
+    // Per player: the answer marks who asked (isSelf).
+    return cached(`game:${opggRegion}:${gameId}:${riotId.toLowerCase()}`, async () => {
         const parsed = await callTool('lol_get_summoner_game_detail', {
             region: opggRegion,
             game_id: gameId,
@@ -503,7 +571,7 @@ async function getGameDetail(gameName, tagLine, region, gameId, createdAtIso) {
 }
 
 module.exports = {
-    getProfile, getRecentMatches, getGameDetail, getChampionBuild, getMatchupGuide, getSynergies, BUILD_POSITIONS, parseRiotIdInput, toOpggRegion, parseToolText,
+    getProfile, getRecentMatches, getGameDetail, getChampionBuild, getMatchupGuide, getSynergies, getLaneMeta, getCounters, BUILD_POSITIONS, parseRiotIdInput, toOpggRegion, parseToolText,
     // Clears the cache and the busy cooldown between tests.
     _resetForTests() {
         cache.clear();
