@@ -132,7 +132,9 @@ test('the end-of-game numbers are asked for again until the client has them', as
     let asked = 0;
     t.mock.method(lcu, 'request', async () => (++asked < 3 ? null : block));
     recorder._setGame({ samples: [], marks: {} });
-    t.after(() => recorder._setGame(null));
+    // The wait between tries does not keep Node alive by itself, as the app does.
+    const alive = setInterval(() => {}, 1000);
+    t.after(() => { clearInterval(alive); recorder._setGame(null); });
     await recorder.loadEndOfGame(4, 1);
     assert.equal(asked, 3);
     assert.equal(recorder._game().result.won, true);

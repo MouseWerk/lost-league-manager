@@ -53,7 +53,7 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
-  "1.16.0": [
+  "1.16.1": [
     {
       icon: "fas fa-play",
       title: "Queue from the app",
