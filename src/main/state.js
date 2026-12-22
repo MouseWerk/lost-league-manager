@@ -29,6 +29,9 @@ const state = {
     config: {
         lolPath: 'C:\\Riot Games\\League of Legends\\LeagueClient.exe',
         autoAccept: false,
+        autoAcceptDelay: 0, // seconds to wait before accepting
+        turnAlerts: false, // notification when it is your turn in champion select
+        autoImportSpells: false, // OP.GG summoner spells once a champion is locked
         overlayEnabled: false,
         overlayShowRanked: true,
         overlayShowBuilds: true,
@@ -63,9 +66,11 @@ const state = {
         honorWatch:  path.join(APP_DATA_PATH, 'honor-watch.json'),
         accountStatus: path.join(APP_DATA_PATH, 'account-status.json'),
         matchStore:  path.join(APP_DATA_PATH, 'match-store.json'),
+        gameMarks:   path.join(APP_DATA_PATH, 'game-marks.json'),
         riotSessions: path.join(APP_DATA_PATH, 'riot-sessions.json'),
         collection:  path.join(APP_DATA_PATH, 'collection.json'),
         valorant:    path.join(APP_DATA_PATH, 'valorant.json'),
+        playerNotes: path.join(APP_DATA_PATH, 'player-notes.json'),
     },
 
     RESOURCES_PATH,

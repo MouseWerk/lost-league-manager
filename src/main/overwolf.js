@@ -29,7 +29,7 @@ function initOverwolf() {
                 try {
                     await gep.setRequiredFeatures(state.LOL_GEP_GAME_ID, [
                         'matchState', 'match_info', 'kill', 'death',
-                        'live_client_data', 'summoner_info', 'teams',
+                        'live_client_data', 'summoner_info', 'teams', 'jungle_camps',
                     ]);
                     console.log('[GEP] Features registered for LoL');
                 } catch (err) {
@@ -101,11 +101,12 @@ function initOverwolf() {
 
             owOverlay.on('game-injected', (gameInfo) => {
                 console.log('[Overlay] game-injected into game:', gameInfo?.id ?? gameInfo);
-                require('./overlay-manager').showIfInGame();
+                require('./overlay-manager').markInjected();
             });
 
             owOverlay.on('game-injection-error', (err, gameInfo) => {
                 console.error('[Overlay] injection error for game', gameInfo?.id, ':', err);
+                require('./overlay-manager').useWindowFallback();
             });
 
             owOverlay.on('game-exit', () => {

@@ -272,3 +272,13 @@ test('export can be limited to the selected accounts', async () => {
     const { data } = await encryption.decryptExport(fs.readFileSync(backupPath, 'utf8'), PASS);
     assert.deepEqual(data.accounts.map((a) => a.username), ['two', 'three']);
 });
+
+test('another Riot ID drops the old player\'s saved rank and ids', async () => {
+    writeJson('accounts.json', [{ username: 'p', password: encrypt('x'), riotId: 'Old#EUW', region: 'euw', puuid: 'a', apiPuuid: 'b', _cachedStats: { region: 'euw' } }]);
+    await invoke('update-account', { username: 'p', riotId: 'old#euw' });
+    assert.equal(readJson('accounts.json')[0].apiPuuid, 'b', 'only the spelling changed');
+    await invoke('update-account', { username: 'p', riotId: 'New#EUW' });
+    const [a] = readJson('accounts.json');
+    assert.equal(a.riotId, 'New#EUW');
+    assert.ok(!('apiPuuid' in a) && !('puuid' in a) && !('_cachedStats' in a));
+});

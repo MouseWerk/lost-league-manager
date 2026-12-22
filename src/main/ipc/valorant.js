@@ -110,6 +110,8 @@ function register() {
             }
         } catch (e) {
             const status = e.response?.status;
+            if (status === 404) return { success: false, message: 'HenrikDev has no Valorant rank for this Riot ID.' };
+            if (status === 429) return { success: false, message: 'HenrikDev is busy. Try again in a minute.' };
             return { success: false, message: status === 401 || status === 403 ? 'The HenrikDev key was refused. Check it in Settings.' : `Could not read Valorant: ${e.message}` };
         }
         return { success: false, message: 'Play this account with Valorant selected to read its rank and store, or add a HenrikDev key in Settings for ranks.' };

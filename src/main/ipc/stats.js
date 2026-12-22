@@ -6,36 +6,15 @@ const opgg = require('../services/opgg-api');
 const championData = require('../services/champion-data');
 const { recordRankSnapshot, getRankHistory, getRankHistories, parseRecord } = require('../services/rank-history');
 const matches = require('../services/matches');
+const { queueStats, formatLcuRanked } = require('../services/lcu-ranked');
 const { recordLastPlayed } = require('../services/account-status');
 
 const MATCH_COUNT = 10;
 
 const CACHE_MAX_AGE_MS = 30 * 60 * 1000;
 
-function capFirst(s) {
-    return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : '';
-}
-
 function norm(s) {
     return String(s || '').trim().toLowerCase();
-}
-
-function formatLcuRanked(q) {
-    if (!q || !q.tier || q.tier === 'NONE' || q.tier === 'UNRANKED') return null;
-    const isApex = ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(q.tier);
-    const tier   = isApex ? capFirst(q.tier) : `${capFirst(q.tier)} ${q.division || ''}`.trim();
-    const w = q.wins   || 0;
-    const l = q.losses || 0;
-    return {
-        tier,
-        lp:      `${q.leaguePoints ?? 0} LP`,
-        winLose: `${w}W ${l}L`,
-        ratio:   w + l > 0 ? `${Math.round(w / (w + l) * 100)}%` : '',
-        // Unformatted values for rank-history tracking.
-        rawTier:     q.tier,
-        rawDivision: q.division,
-        rawLp:       q.leaguePoints,
-    };
 }
 
 const EMPTY_RANK = { tier: 'Unranked', lp: '', winLose: '', ratio: '' };
@@ -123,6 +102,7 @@ function isFresh(cached) {
 
 function saveCachedStats(riotId, region, result) {
     try {
+        const { apiPuuid, ...stats } = result;
         const id = norm(riotId);
         const r  = norm(region);
         const accs = loadAccounts();
@@ -130,8 +110,8 @@ function saveCachedStats(riotId, region, result) {
         for (const a of accs) {
             if (norm(a.riotId) !== id) continue;
             if (norm(a.region) && norm(a.region) !== r) continue;
-            a._cachedStats = { ...result, region: r, ts: Date.now() };
-            if (result.puuid && !a.puuid) a.puuid = result.puuid;
+            a._cachedStats = { ...stats, region: r, ts: Date.now() };
+            if (apiPuuid) a.apiPuuid = apiPuuid;
             changed = true;
         }
         if (changed) saveAccounts(accs);
@@ -144,8 +124,9 @@ async function statsFromLcu(name, tag) {
     );
     if (!summoner?.puuid) return null;
     const ranked = await lcu.request('GET', `/lol-ranked/v1/ranked-stats/${summoner.puuid}`);
-    const solo   = formatLcuRanked(ranked?.RANKED_SOLO_5x5) || EMPTY_RANK;
-    const flex   = formatLcuRanked(ranked?.RANKED_FLEX_SR)  || EMPTY_RANK;
+    if (!ranked) return null; // no answer is not "Unranked": use the other sources
+    const solo   = formatLcuRanked(queueStats(ranked, 'RANKED_SOLO_5x5')) || EMPTY_RANK;
+    const flex   = formatLcuRanked(queueStats(ranked, 'RANKED_FLEX_SR'))  || EMPTY_RANK;
     return {
         success: true,
         ...solo,
@@ -196,13 +177,14 @@ async function lookupOnline(name, tag, region) {
 }
 
 // The account's new Riot ID when its name changed, or null. Needs a Riot API
-// key and a PUUID saved earlier (from the client or a Riot API lookup).
+// key and the PUUID an earlier Riot API lookup gave: Riot encrypts those per
+// key, so the one from the League client does not work there.
 async function followRename(riotId, region) {
     if (!riotApi.getApiKey() || norm(region) === 'cn') return null;
-    const acc = loadAccounts().find((a) => norm(a.riotId) === norm(riotId) && a.puuid);
+    const acc = loadAccounts().find((a) => norm(a.riotId) === norm(riotId) && a.apiPuuid);
     if (!acc) return null;
     try {
-        const now = await riotApi.getAccountByPuuid(acc.puuid, region);
+        const now = await riotApi.getAccountByPuuid(acc.apiPuuid, region);
         if (!now?.gameName || !now?.tagLine) return null;
         const newId = `${now.gameName}#${now.tagLine}`;
         if (norm(newId) === norm(riotId)) return null;
@@ -422,7 +404,6 @@ function register() {
         return {
             ...rec,
             champions: (rec.champions || []).map((c) => ({ ...c, key: keys[c.id] || null })),
-            skins: (rec.skins || []).map((s) => ({ ...s, key: keys[s.championId] || null })),
             skins: (rec.skins || []).map((s) => ({ ...s, key: keys[s.championId] || null })),
             version: championData.getLatestVersion(),
         };

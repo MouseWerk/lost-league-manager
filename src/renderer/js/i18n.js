@@ -46,8 +46,9 @@
     exact = new Map();
     patterns = [];
     cache.clear();
-    for (const [en, tr] of Object.entries(dict || {})) {
+    for (let [en, tr] of Object.entries(dict || {})) {
       if (typeof tr !== "string" || !tr) continue;
+      tr = spaced(tr);
       const key = norm(en);
       if (!/\{n?\}/.test(key)) { exact.set(key, tr); continue; }
       // {} is any text, {n} a number only ("{n} accounts" must not take
@@ -65,6 +66,12 @@
     }
     // The most specific pattern first: "{} LP to go" before "{} LP".
     patterns.sort((a, b) => b.weight - a.weight);
+  }
+
+  // French puts a space before ; : ! ? % and inside quotes; the line must not
+  // break there.
+  function spaced(s) {
+    return s.replace(/ (?=[;:!?%»])/g, "\u00a0").replace(/« /g, "«\u00a0");
   }
 
   function norm(s) {

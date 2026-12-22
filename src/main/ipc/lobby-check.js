@@ -1,7 +1,7 @@
 const { ipcMain, shell } = require('electron');
 const lcu = require('../lcu');
 const { liveClientGet } = require('../services/live-client');
-const { soloRankForPlayer, championRecord } = require('./overlay-handlers');
+const { soloRankForPlayer, championRecord, mergeRecord } = require('./overlay-handlers');
 const championData = require('../services/champion-data');
 const { getClientRegion } = require('./stats');
 const { opggMultisearchUrl } = require('./client-controls');
@@ -99,7 +99,12 @@ async function collectPlayers(phase) {
     if (phase === 'ChampSelect') {
         const session = await lcu.request('GET', '/lol-champ-select/v1/session');
         const visible = (session?.myTeam || []).filter(m => m.puuid && m.nameVisibilityType !== 'HIDDEN' && !m.gameName).map(m => m.puuid);
-        return playersFromChampSelect(session, await namesForPuuids(visible), me?.puuid);
+        const names = await namesForPuuids(visible.filter((id) => id !== me?.puuid));
+        // Your own name is never hidden from you.
+        if (me?.gameName) names[me.puuid] = { gameName: me.gameName, tagLine: me.tagLine || '' };
+        const self = (session?.myTeam || []).find((m) => m.cellId === session.localPlayerCellId);
+        if (self && !self.puuid && me) self.puuid = me.puuid;
+        return playersFromChampSelect(session, names, me?.puuid);
     }
     if (phase === 'GameStart') {
         const session = await lcu.request('GET', '/lol-gameflow/v1/session');
@@ -121,6 +126,40 @@ async function collectPlayers(phase) {
     return [];
 }
 
+// The game a player is in now, from the Riot API: { needsKey }, { error },
+// { players: null } when not in a game, or { queue, startedAt, players }.
+async function liveGameOf(who, region) {
+    const riotApi = require('../services/riot-api');
+    if (!riotApi.getApiKey()) return { needsKey: true, players: null };
+    try {
+        const game = await riotApi.getActiveGame(who.gameName, who.tagLine, region);
+        if (!game) return { players: null };
+        return { ...playersFromActiveGame(game.info, game.puuid), startedAt: game.info.gameStartTime || 0 };
+    } catch (e) {
+        return { error: e.message, players: null };
+    }
+}
+
+// Spectator data as player rows. Players who hide their name have no Riot ID
+// there and stay hidden.
+function playersFromActiveGame(info, puuid) {
+    const list = Array.isArray(info?.participants) ? info.participants : [];
+    const side = list.find((p) => p.puuid === puuid)?.teamId;
+    const idToKey = championData.getIdToNameMap();
+    const { queueName } = require('../../renderer/js/ui-lib.js');
+    return {
+        queue: queueName(info?.gameQueueConfigId, info?.gameMode),
+        players: list.map((p) => {
+            const [gameName, tagLine] = String(p.riotId || '').split('#');
+            const champion = idToKey[p.championId] || '';
+            const championName = championData.getChampionList().find((c) => c.key === champion)?.name || champion;
+            const team = p.teamId === side ? 'mine' : 'enemy';
+            if (!p.puuid || !gameName || !tagLine) return { hidden: true, team, champion, championName };
+            return { gameName, tagLine, team, champion, championName, isSelf: p.puuid === puuid };
+        }),
+    };
+}
+
 function register() {
     ipcMain.handle('get-lobby-check', async () => {
         if (!lcu.connected) return { connected: false, players: [] };
@@ -130,6 +169,7 @@ function register() {
             if (p.hidden) return;
             Object.assign(p, await soloRankForPlayer({ gameName: p.gameName, tagLine: p.tagLine }));
         }));
+        require('../services/player-notes').attach(players);
         const region = await getClientRegion();
         return { connected: true, phase, region, players };
     });
@@ -145,9 +185,44 @@ function register() {
         await Promise.allSettled(players.map(async (p) => {
             const who = { gameName: p.gameName, tagLine: p.tagLine };
             const [rank, champ] = await Promise.all([soloRankForPlayer(who), championRecord(who, p.champion)]);
-            Object.assign(p, rank, champ);
+            Object.assign(p, mergeRecord(rank, champ));
         }));
         return { phase, players };
+    });
+
+    // Recent form of players the pages already show by name: streak, main
+    // role, averages, last season, and who queues together.
+    ipcMain.handle('get-scouting', async (event, players, region) => {
+        const { scoutPlayers } = require('../services/scout');
+        const where = typeof region === 'string' && region ? region : await getClientRegion();
+        if (!where || !/^[a-z0-9]+$/i.test(where)) return {};
+        return scoutPlayers(players, where);
+    });
+
+    ipcMain.handle('set-player-note', (event, { riotId, text, tone } = {}) => require('../services/player-notes').setNote(riotId, text, tone));
+
+    ipcMain.handle('get-game-progress', () => require('../services/game-recorder').view());
+
+    // One player by Riot ID: rank, form and, with a Riot API key, the game
+    // they are in now.
+    ipcMain.handle('lookup-player', async (event, { input, region } = {}) => {
+        const opgg = require('../services/opgg-api');
+        const who = opgg.parseRiotIdInput(input);
+        if (!who) return { success: false, message: 'Enter a Riot ID like Name#TAG or paste an OP.GG profile link' };
+        const where = String(who.region || region || '').toLowerCase();
+        if (!where) return { success: false, message: 'Pick a region first' };
+        await championData.whenReady();
+        try {
+            const [profile, scouting, live] = await Promise.all([
+                opgg.getProfile(who.gameName, who.tagLine, where),
+                require('../services/scout').scoutPlayers([who], where),
+                liveGameOf(who, where),
+            ]);
+            const [known] = require('../services/player-notes').attach([{ gameName: profile.gameName, tagLine: profile.tagLine }]);
+            return { success: true, region: where, note: known.note || null, met: known.met || null, profile, scouting: Object.values(scouting)[0] || null, live };
+        } catch (e) {
+            return { success: false, message: e.message };
+        }
     });
 
     ipcMain.handle('open-opgg-multisearch', async (event, region, riotIds) => {
@@ -158,4 +233,4 @@ function register() {
     });
 }
 
-module.exports = { register, playersFromLobby, playersFromChampSelect, playersFromLiveGame, playersFromGameflow };
+module.exports = { register, playersFromLobby, playersFromChampSelect, playersFromLiveGame, playersFromGameflow, playersFromActiveGame };

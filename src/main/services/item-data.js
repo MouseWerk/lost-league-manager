@@ -305,6 +305,7 @@ module.exports = {
     fetchItemData,
     whenReady,
     getItemList: () => itemList,
+    getItemPrices: () => Object.fromEntries(itemList.map((i) => [i.id, i.gold?.total || 0])),
     buildItemList,
     computeItemStats,
     deriveGoldValues,

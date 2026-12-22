@@ -64,7 +64,7 @@ class LCUConnector {
         const scheme = data.protocol === 'http' ? 'ws' : 'wss';
         const url = `${scheme}://riot:${data.password}@127.0.0.1:${data.port}`;
 
-        const socket = new WebSocket(url, { ca: RIOT_ROOT_CA });
+        const socket = new WebSocket(url, { ca: RIOT_ROOT_CA, handshakeTimeout: 10000 });
         this.ws = socket;
         // Tracked per socket: the 'error' that precedes 'close' when the client
         // is killed (ECONNRESET) must not erase that this socket was connected.

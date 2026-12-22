@@ -31,6 +31,13 @@
     border-bottom: 1px solid var(--line);
     -webkit-app-region: drag;
 }
+.topbar > * { flex-shrink: 0; }
+.topbar > .nav-links { flex-shrink: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Set by fitTopbar() in app.js when the bar would be too wide. */
+.topbar[data-tight="1"], .topbar[data-tight="2"], .topbar[data-tight="3"] { gap: 12px; }
+.topbar[data-tight="1"] .nav-btn, .topbar[data-tight="2"] .nav-btn, .topbar[data-tight="3"] .nav-btn { padding: 0 9px; }
+.topbar[data-tight="2"] .brand-name, .topbar[data-tight="3"] .brand-name,
+.topbar[data-tight="3"] .auto-accept-control .label-text { display: none; }
 .topbar-drag { flex: 1; align-self: stretch; -webkit-app-region: drag; }
 
 .logo-area { display: flex; align-items: center; gap: 10px; -webkit-app-region: drag; }
@@ -142,7 +149,6 @@
     color: var(--ink);
 }
 .view-sub { margin: 0; color: var(--muted); font-size: 14px; }
-.view-header-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
 .account-count {
     display: inline-flex;
@@ -158,3 +164,6 @@
     .topbar { gap: 14px; }
     .auto-accept-control .label-text { display: none; }
 }
+
+/* A hint longer than its field ends in "..." instead of being cut. */
+input:placeholder-shown { text-overflow: ellipsis; }

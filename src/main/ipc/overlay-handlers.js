@@ -1,10 +1,11 @@
-const { ipcMain, screen } = require('electron');
+const { ipcMain } = require('electron');
 const lcu = require('../lcu');
 const state = require('../state');
 const championData = require('../services/champion-data');
 const riotApi = require('../services/riot-api');
 const opgg = require('../services/opgg-api');
 const { saveConfig } = require('../services/storage');
+const { queueStats, formatLcuRanked } = require('../services/lcu-ranked');
 const { recordHonorLevel } = require('../services/honor-watch');
 const { liveClientGet } = require('../services/live-client');
 // App region of the running client (cached per LCU connection), or null /
@@ -27,29 +28,8 @@ async function onlineSoloRank(gameName, tagLine, region) {
     return { tier: profile.tier, lp: profile.lp, winLose: profile.winLose, ratio: profile.ratio };
 }
 
-function capFirst(s) {
-    return s ? s[0].toUpperCase() + s.slice(1).toLowerCase() : '';
-}
-
-function formatLcuRanked(q) {
-    if (!q || !q.tier || q.tier === 'NONE' || q.tier === 'UNRANKED') return null;
-    const isApex = ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(q.tier);
-    const tier   = isApex ? capFirst(q.tier) : `${capFirst(q.tier)} ${q.division || ''}`.trim();
-    const w = q.wins   || 0;
-    const l = q.losses || 0;
-    return {
-        tier,
-        lp:      `${q.leaguePoints ?? 0} LP`,
-        winLose: `${w}W ${l}L`,
-        ratio:   w + l > 0 ? `${Math.round(w / (w + l) * 100)}%` : '',
-    };
-}
-
 const EMPTY_RANK = { tier: 'Unranked', lp: '', winLose: '', ratio: '' };
 
-// How a player does on the champion they play this game, from OP.GG's
-// season numbers: { champGames, champWins, mainChampion, poolSize, games }.
-// {} when OP.GG has nothing or the server is not covered.
 // The champion's numeric id from a Data Dragon key ("MonkeyKing") or a
 // display name ("Wukong", "Kai'Sa").
 function championIdOf(champion) {
@@ -59,6 +39,9 @@ function championIdOf(champion) {
         ?? null;
 }
 
+// How a player does on the champion they play this game, from OP.GG's
+// season numbers: { champGames, champWins, mainChampion, poolSize, games,
+// seasonRecord }. {} when OP.GG has nothing or the server is not covered.
 async function championRecord(p, championName) {
     if (!p.gameName || !p.tagLine || !championName) return {};
     const region = await getClientRegion();
@@ -76,11 +59,22 @@ async function championRecord(p, championName) {
             mainChampion: pool[0]?.name || '',
             poolSize: pool.length,
             games: m ? Number(m[1]) + Number(m[2]) : null,
+            seasonRecord: m ? { winLose: profile.winLose, ratio: profile.ratio || '' } : null,
         };
     } catch {
         return {};
     }
 }
+
+// Rank and champion record as one object. The client may not tell a player's
+// losses; the win rate then comes from the season record.
+function mergeRecord(rank, champ) {
+    const { seasonRecord, ...rest } = champ || {};
+    const out = { ...rank, ...rest };
+    if (!out.winLose && seasonRecord && out.tier && out.tier !== 'Unranked') Object.assign(out, seasonRecord);
+    return out;
+}
+
 // Marks a lookup that couldn't be resolved (as opposed to a resolved-but-
 // actually-unranked player) so callers know it's worth retrying.
 const FAILED_RANK = { ...EMPTY_RANK, failed: true };
@@ -111,7 +105,8 @@ async function soloRankForPlayer(p) {
 
         if (summoner?.puuid) {
             const ranked = await lcu.request('GET', `/lol-ranked/v1/ranked-stats/${summoner.puuid}`);
-            return formatLcuRanked(ranked?.RANKED_SOLO_5x5) || { ...EMPTY_RANK };
+            // null is a failed request, not an unranked player: look online then.
+            if (ranked) return formatLcuRanked(queueStats(ranked, 'RANKED_SOLO_5x5')) || { ...EMPTY_RANK };
         }
 
         // The LCU hasn't cached this Riot ID locally yet (common for
@@ -213,9 +208,10 @@ function register() {
         if (settings.showBuilds  !== undefined) state.config.overlayShowBuilds  = settings.showBuilds;
         if (settings.csGoal      !== undefined) state.config.overlayCsGoal      = settings.csGoal;
         saveConfig();
-        // Push UI updates back to the overlay
-        if (state.overlayWindow && !state.overlayWindow.isDestroyed()) {
-            state.overlayWindow.webContents.send('overlay-settings-update', {
+        // Push UI updates back to the overlay and to the Settings page
+        for (const win of [state.overlayWindow, state.mainWindow]) {
+            if (!win || win.isDestroyed()) continue;
+            win.webContents.send('overlay-settings-update', {
                 showRanked: state.config.overlayShowRanked !== false,
                 showBuilds: state.config.overlayShowBuilds !== false,
                 locked:     state.config.overlayLocked     || false,
@@ -228,14 +224,26 @@ function register() {
         delete state.config.overlayY;
         saveConfig();
         if (!state.overlayWindow || state.overlayWindow.isDestroyed()) return;
-        const { width: sw } = screen.getPrimaryDisplay().workAreaSize;
-        state.overlayWindow.setPosition(sw - 364 - 16, 16);
+        const { x, y } = require('../windows').defaultOverlayPosition();
+        state.overlayWindow.setPosition(x, y);
     });
 
     // ── Ranked bulk (for overlay ranked panel) ─────────────────────────────────
+    // My champion against the lane opponent (win rate on OP.GG).
+    ipcMain.handle('overlay-get-matchup', async (event, { champ, opponent, position } = {}) => {
+        if (typeof champ !== 'string' || typeof opponent !== 'string') return null;
+        try {
+            const pos = { TOP: 'top', JUNGLE: 'jungle', MIDDLE: 'mid', BOTTOM: 'adc', UTILITY: 'support' }[position];
+            const g = await opgg.getMatchupGuide(champ, opponent, pos);
+            return g.winRate === null ? null : { winRate: g.winRate, games: g.games };
+        } catch {
+            return null;
+        }
+    });
+
     ipcMain.handle('overlay-get-ranked-bulk', async (event, players) => {
         const results = {};
-        if (!lcu.connected || !Array.isArray(players)) return results;
+        if (!Array.isArray(players)) return results;
 
         await Promise.allSettled(players.map(async (p) => {
             const name = p.gameName || p.summonerName;
@@ -244,7 +252,7 @@ function register() {
             // different taglines don't clobber each other's cached ranked data.
             const key = p.tagLine ? `${name}#${p.tagLine}` : name;
             const [rank, champ] = await Promise.all([soloRankForPlayer(p), championRecord(p, p.championName)]);
-            results[key] = { ...rank, ...champ };
+            results[key] = mergeRecord(rank, champ);
         }));
 
         return results;
@@ -365,6 +373,7 @@ function register() {
                 honor, lobby, queueSearch, liveGame,
                 ddragonVersion: championData.getLatestVersion(),
                 idToNameMap:    championData.getIdToNameMap(),
+                championNames:  Object.fromEntries(championData.getChampionList().map((c) => [c.id, c.name])),
             };
         } catch (e) {
             console.error('[LCU Overview]', e.message);
@@ -373,4 +382,4 @@ function register() {
     });
 }
 
-module.exports = { register, soloRankForPlayer, championRecord, championIdOf, formatLcuRanked, cleanOverlaySettings };
+module.exports = { register, soloRankForPlayer, championRecord, championIdOf, mergeRecord, cleanOverlaySettings };

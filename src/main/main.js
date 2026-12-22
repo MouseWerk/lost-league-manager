@@ -37,6 +37,10 @@ function launchArgUsername(argv) {
 
 // ── Single-instance lock ──────────────────────────────────────────────────────
 app.isQuiting = false;
+// The ID of the installed shortcuts (build.appId in package.json): the running
+// window joins its pinned icon, and the taskbar menu and notifications carry
+// the app's name. Not for a dev run, which would take over the installed app's.
+if (app.isPackaged) app.setAppUserModelId?.('com.lostgames.leaguelogin');
 const gotLock = app.requestSingleInstanceLock();
 
 if (!gotLock) {
@@ -48,10 +52,8 @@ if (!gotLock) {
         // vault is locked) unless the account minimizes on launch.
         if (username) {
             launchFromOutside(username);
-        } else if (state.mainWindow) {
-            state.mainWindow.show();
-            if (state.mainWindow.isMinimized()) state.mainWindow.restore();
-            state.mainWindow.focus();
+        } else {
+            windows.showMainWindow();
         }
     });
 }

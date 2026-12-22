@@ -336,6 +336,7 @@ async function getStats(gameName, tagLine, region) {
             ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/profileicon/${summoner.profileIconId}.png`
             : `https://ddragon.leagueoflegends.com/cdn/${version}/img/profileicon/29.png`,
         level:  summoner?.summonerLevel?.toString() || '',
+        apiPuuid: account.puuid,
         source: 'riot-api',
     };
 }
@@ -351,8 +352,24 @@ async function getSoloRank(gameName, tagLine, region) {
     return formatEntry(list.find(e => e.queueType === 'RANKED_SOLO_5x5')) || EMPTY;
 }
 
+// The game a player is in now (spectator-v5): { info, puuid }, or null when
+// they are not in one.
+async function getActiveGame(gameName, tagLine, region) {
+    assertRegionSupported(region);
+    assertUsable();
+    const { account, platform } = await getAccountByRiotId(gameName, tagLine, region);
+    try {
+        const info = await riotGet(`https://${platform}.api.riotgames.com/lol/spectator/v5/active-games/by-summoner/${account.puuid}`,
+            `active game of ${account.puuid.slice(0, 8)}…`);
+        return { info, puuid: account.puuid };
+    } catch (e) {
+        if (/^Not found/.test(e.message)) return null;
+        throw e;
+    }
+}
+
 module.exports = {
-    getStats, getSoloRank, getPlatform, getMatchHistory, getAccountByRiotId, getAccountByPuuid, getApiKey,
+    getStats, getSoloRank, getActiveGame, getPlatform, getMatchHistory, getAccountByRiotId, getAccountByPuuid, getApiKey,
     createRateLimiter,
     // Clears cooldowns and pacing state between tests.
     _resetForTests() {

@@ -100,7 +100,9 @@ img { display: block; }
     line-height: 15px;
     text-align: center;
 }
-.ov-score { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+/* The clock sits beside the score, above the CS and gold line. */
+.ov-main { position: relative; flex: 1; min-width: 0; }
+.ov-score { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ov-kda, .ov-respawn { font-family: var(--font-display); font-weight: 700; font-size: 17px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .ov-sub { display: flex; gap: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ov-csm.is-good { color: var(--success); }
@@ -109,7 +111,7 @@ img { display: block; }
 .ov-gold { color: var(--tier-gold); }
 .ov-dead .ov-respawn { color: var(--danger); }
 .ov-respawn-unit { font-size: 12px; margin-left: 1px; color: var(--muted); }
-.ov-time { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-time { position: absolute; top: 3px; right: 0; font-family: var(--font-display); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ov-respawn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(240, 138, 132, 0.18); }
 .ov-respawn-bar span { display: block; height: 100%; width: 100%; background: var(--danger); transform-origin: left; }
 
@@ -138,6 +140,10 @@ img { display: block; }
     border-radius: 12px;
     background: var(--card);
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    max-height: var(--room, none);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
 }
 .ov-msg { margin: 4px 2px 6px; color: var(--muted); font-size: 12px; }
 .ov-label { margin: 0 2px 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
@@ -149,15 +155,28 @@ img { display: block; }
 .ov-score-kills { font-family: var(--font-display); font-weight: 700; font-size: 22px; font-variant-numeric: tabular-nums; }
 .ov-score-label { color: var(--muted); font-size: 11px; }
 .ov-score-vs { color: var(--subtle); font-size: 11px; }
-.ov-stat-grid { display: grid; grid-template-columns: 1fr auto auto auto; gap: 3px 10px; align-items: center; margin: 0 2px; font-size: 12px; }
+.ov-stat-grid { display: grid; grid-template-columns: 1fr 44px 44px 52px; gap: 3px 6px; align-items: center; margin: 0 2px; font-size: 12px; }
+.ov-stat-grid.is-own { grid-template-columns: 1fr auto; }
+.ov-stat-grid > .ov-label { margin: 0; text-align: right; }
 .ov-stat-grid .ov-stat-name { color: var(--muted); }
 .ov-stat-grid .ov-stat-val { font-family: var(--font-display); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-.ov-stat-grid .ov-stat-diff { font-family: var(--font-display); font-size: 11px; text-align: right; min-width: 44px; }
+.ov-stat-grid .ov-stat-diff { font-family: var(--font-display); font-size: 11px; text-align: right; }
 .is-ahead { color: var(--success); }
 .is-behind { color: var(--danger); }
 .ov-divider { height: 1px; margin: 8px 2px; background: var(--line); }
 .ov-goal-bar { height: 4px; margin: 4px 2px 0; border-radius: 999px; background: var(--raised); overflow: hidden; }
 .ov-goal-bar span { display: block; height: 100%; background: var(--primary); }
+
+/* Item gold lead over time, and the 10 and 20 minute marks */
+.ov-lead-head { display: flex; justify-content: space-between; align-items: baseline; }
+.ov-lead-range { font-family: var(--font-display); font-size: 11px; margin-right: 2px; }
+.lead-chart { display: block; width: 100%; height: 56px; }
+.lead-up { fill: var(--success); opacity: 0.75; }
+.lead-down { fill: var(--danger); opacity: 0.75; }
+.lead-zero { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lead-mark { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ov-stat-grid.is-marks { margin-top: 6px; }
+.ov-kp { color: var(--subtle); font-family: var(--font-display); font-size: 10px; }
 
 /* Players */
 .ov-team + .ov-team { margin-top: 8px; }
@@ -256,7 +275,6 @@ img { display: block; }
 .ov-tag.is-bad { color: var(--danger); background: rgba(240, 138, 132, 0.14); }
 .ov-tag.is-good { color: var(--success); background: rgba(109, 203, 152, 0.14); }
 .ov-champ-rec { color: var(--subtle); font-size: 10px; }
-.ov-loading-title { display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px 6px; }
 .ov-timers { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; margin: 0 2px; font-size: 12px; }
 .ov-timers span:nth-child(even) { font-family: var(--font-display); text-align: right; font-variant-numeric: tabular-nums; }
 .ov-switch { position: relative; width: 30px; height: 17px; flex-shrink: 0; }

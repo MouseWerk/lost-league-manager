@@ -22,7 +22,7 @@
 .gameflow-ready { animation: phase-pulse 1s ease 3; }
 .gameflow-ingame { background: var(--success-soft); color: var(--success); }
 .gameflow-postgame { background: var(--bg-active); color: var(--ink); }
-.gameflow-offline { background: transparent; color: var(--subtle); }
+.gameflow-offline { background: transparent; color: var(--muted); }
 @keyframes phase-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
 
 /* Not connected */
@@ -196,6 +196,43 @@
 .ov-player-rank.rank-unranked { color: var(--muted); font-weight: 500; }
 .ov-player-wr { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
 .ov-player.is-hidden .ov-player-name { color: var(--subtle); font-weight: 500; }
+
+/* Recent form under a player's name */
+.ov-scout { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.ov-scout-tag { padding: 0 7px; border-radius: var(--radius-pill); background: var(--bg-active); font-size: 11px; font-weight: 600; line-height: 17px; }
+.ov-scout-tag.is-bad { color: var(--danger); }
+.ov-scout-tag.is-good { color: var(--success); }
+.ov-scout[hidden] { display: none; }
+.ov-note { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.ov-player.has-note-btn { grid-template-columns: 30px minmax(0, 1fr) minmax(0, auto) 64px 28px; }
+.ov-note-btn { width: var(--control-xs); height: var(--control-xs); font-size: 12px; }
+.ov-play-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.ov-play-field { display: flex; flex-direction: column; gap: 4px; }
+.ov-play-field[hidden] { display: none; }
+.ov-play-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+#ovPlay .ov-players-head { margin-bottom: 0; }
+
+/* Picks and bans */
+.ov-draft { display: flex; flex-direction: column; gap: 12px; }
+.ov-draft-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ov-draft-champ { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; border-radius: var(--radius-pill); background: var(--bg); font-size: 13px; }
+.ov-draft-champ img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.ov-draft-champ b { color: var(--muted); font-family: var(--font-display); font-size: 12px; font-weight: 600; }
+
+/* This game, or the last one */
+.ov-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.ov-tile { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: var(--radius); background: var(--bg); }
+.ov-tile-value { font-family: var(--font-display); font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.ov-tile-label { color: var(--muted); font-size: 12px; }
+.lead-chart { display: block; width: 100%; height: 90px; }
+.lead-up { fill: var(--success); opacity: 0.7; }
+.lead-down { fill: var(--danger); opacity: 0.7; }
+.lead-zero { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lead-mark { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ov-lead-legend { display: flex; gap: 14px; margin-top: 4px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ov-marks { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 4px 20px; font-size: 13px; }
+.ov-marks[hidden] { display: none; }
+.ov-marks-num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 /* Champions by mastery */
 .mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }

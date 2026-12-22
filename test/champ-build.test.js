@@ -160,7 +160,7 @@ test('auto import runs once per locked champion, only when switched on', async (
 });
 
 test('the position comes from the assigned role', () => {
-    const p = champBuild.pickFromSession({ localPlayerCellId: 2, myTeam: [{ cellId: 2, championId: 1, assignedPosition: 'utility' }], actions: [] });
+    const p = champBuild.pickFromSession({ localPlayerCellId: 2, myTeam: [{ cellId: 2, championId: 1, assignedPosition: 'utility' }], actions: [[{ actorCellId: 2, type: 'pick', completed: false, championId: 1 }]] });
     assert.deepEqual(p, { championId: 1, position: 'support', locked: false });
     assert.equal(champBuild.pickFromSession(null), null);
 });
