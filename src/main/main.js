@@ -10,8 +10,8 @@ const state = require('./state');
 {
     const fs = require('fs');
     const i18n = require('./services/i18n');
-    let setting;
-    try { setting = JSON.parse(fs.readFileSync(state.paths.config, 'utf8')).language; } catch { /* first start */ }
+    let setting = 'en';
+    try { setting = i18n.savedLanguage(JSON.parse(fs.readFileSync(state.paths.config, 'utf8'))); } catch { /* first start */ }
     app.commandLine.appendSwitch('lang', i18n.LOCALES[i18n.language(setting)]);
 }
 

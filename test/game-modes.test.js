@@ -61,4 +61,25 @@ test('saved games name every queue, and OP.GG game types too', () => {
     assert.equal(g.queue, 'ARAM Mayhem');
 });
 
+test('Brawl games are in no history, session or game summary (Riot policy)', () => {
+    const { sessionFromGames } = require('../src/main/ipc/session');
+    const { readSample } = require('../src/main/services/game-recorder');
+    const info = {
+        gameStartTimestamp: 5000, gameDuration: 900, queueId: 2300, gameMode: 'BRAWL',
+        participants: [{ puuid: 'me', teamId: 100, championId: 9, win: true }],
+    };
+    assert.equal(matches.fromRiotMatch('EUW1_4', info, 'me', MAPS), null);
+    const opgg = { game_type: 'BRAWL', participants: [{ summoner: { game_name: 'Me', tagline: 'EUW' }, champion_id: 9, stats: {} }] };
+    assert.equal(matches.fromOpggGame(opgg, 'Me#EUW', MAPS), null);
+    const now = new Date(2026, 5, 1, 12).getTime();
+    const game = (queueId) => ({ gameCreation: now - 3600000, gameDuration: 900, queueId, participants: [{ stats: { win: true } }] });
+    assert.equal(sessionFromGames([game(2300), game(420)], now).games.length, 1);
+    const live = (gameMode) => ({
+        activePlayer: { riotId: 'Me#EUW' }, gameData: { gameTime: 60, gameMode },
+        allPlayers: [{ riotId: 'Me#EUW', team: 'ORDER', scores: {}, items: [] }],
+    });
+    assert.ok(readSample(live('ARAM')));
+    assert.equal(readSample(live('BRAWL')), null);
+});
+
 void fx;

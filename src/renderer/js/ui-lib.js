@@ -634,6 +634,11 @@
     return key.toLowerCase().split(/[_\s]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
   }
 
+  // Riot allows no Brawl data in other apps: no history, results or stats.
+  function isBrawl(queueId, gameMode) {
+    return Number(queueId) === 2300 || String(gameMode || "").toUpperCase() === "BRAWL";
+  }
+
   // Which OP.GG builds fit a game mode: 'ranked' on Summoner's Rift, 'aram'
   // for ARAM and ARAM Mayhem (same map and items), null where OP.GG has none.
   function buildModeFor(gameMode) {
@@ -657,6 +662,7 @@
     QUEUE_NAMES,
     queueName,
     gameModeName,
+    isBrawl,
     buildModeFor,
     TIER_ORDER,
     rankScore,

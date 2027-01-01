@@ -7,6 +7,8 @@ const state = require('../state');
 const liveClient = require('./live-client');
 const Stats = require('../../renderer/js/overlay-stats.js');
 
+const { isBrawl } = require('../../renderer/js/ui-lib.js');
+
 const POLL_MS = 10000;
 const MARKS = [600, 1200]; // seconds
 const MARK_SLACK = 45;     // a mark read later than this is not that minute any more
@@ -25,14 +27,14 @@ function send(channel, data) {
 }
 
 // One reading of /allgamedata, or null while it has no player (loading,
-// spectating).
+// spectating) or is Brawl.
 function readSample(all) {
     const players = Array.isArray(all?.allPlayers) ? all.allPlayers : [];
     Stats.setPrices(require('./item-data').getItemPrices());
     const id = all?.activePlayer?.riotId || '';
     const me = id ? players.find((p) => p.riotId === id) : null;
     const t = Math.floor(Number(all?.gameData?.gameTime) || 0);
-    if (!me || t <= 0) return null;
+    if (!me || t <= 0 || isBrawl(null, all.gameData.gameMode)) return null;
     const them = me.team === 'ORDER' ? 'CHAOS' : 'ORDER';
     const opp = Stats.laneOpponent(me, players);
     return {
@@ -158,7 +160,7 @@ async function loadEndOfGame(tries = EOG_TRIES, wait = 3000) {
     for (let i = 0; i < tries && !result; i++) {
         if (i) await new Promise((r) => { setTimeout(r, wait).unref?.(); });
         const block = await require('../lcu').request('GET', '/lol-end-of-game/v1/eog-stats-block');
-        if (of !== game) return;
+        if (of !== game || isBrawl(null, block?.gameMode)) return;
         result = readEndOfGame(block);
         try {
             if (result) require('./player-notes').recordGame(block);

@@ -43,7 +43,7 @@
 
 #lcuOnline { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 0 8px 8px; }
 
-/* Dodge / accept, shown in the phases they apply to */
+/* Decline / accept, shown while a match is found */
 .ov-action-bar { display: flex; gap: 8px; margin-bottom: 14px; }
 
 .ov-tab-bar { display: flex; gap: 2px; margin-bottom: 16px; }

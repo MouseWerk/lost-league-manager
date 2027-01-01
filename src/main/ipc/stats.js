@@ -6,6 +6,7 @@ const opgg = require('../services/opgg-api');
 const championData = require('../services/champion-data');
 const { recordRankSnapshot, getRankHistory, getRankHistories, parseRecord } = require('../services/rank-history');
 const matches = require('../services/matches');
+const { isBrawl } = require('../../renderer/js/ui-lib.js');
 const { queueStats, formatLcuRanked } = require('../services/lcu-ranked');
 const { recordLastPlayed } = require('../services/account-status');
 
@@ -282,7 +283,7 @@ async function getMatchHistory(region, riotId) {
         try {
             const { account, platform } = await riotApi.getAccountByRiotId(name, tag, region);
             const found = await riotApi.getMatchHistory(account.puuid, platform, MATCH_COUNT);
-            const list = found.map((m) => {
+            const list = found.filter((m) => !isBrawl(m.info?.queueId, m.info?.gameMode)).map((m) => {
                 const full = m.info ? matches.fromRiotMatch(m.matchId, m.info, account.puuid, maps) : null;
                 if (full) return full;
                 // match-v5's championName is not always the DDragon key

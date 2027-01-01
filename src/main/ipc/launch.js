@@ -30,7 +30,6 @@ const GAMES = {
     valorant: { product: 'valorant', process: 'VALORANT-Win64-Shipping', name: 'Valorant' },
 };
 const gameOf = (launch) => GAMES[launch?.game] || GAMES.lol;
-const LEAGUE_PROCESS_NAMES = ['LeagueClient', 'LeagueClientUx', 'LeagueClientUxRender'];
 
 // Phases in which restarting the clients would throw the player out of a game.
 const IN_GAME_PHASES = new Set(['ChampSelect', 'GameStart', 'InProgress', 'Reconnect']);
@@ -964,6 +963,5 @@ module.exports = {
     closeClients,
     runPowerShell,
     CLIENT_PROCESS_NAMES,
-    LEAGUE_PROCESS_NAMES,
     SIGNIN_TIMEOUTS,
 };

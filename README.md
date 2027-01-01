@@ -99,7 +99,7 @@
   timers for taken objectives, your build, and the item choices for every slot with their win and
   pick rate. Off until you switch it on.
 - **Auto-accept** (at once, or after a delay so you can still decline), a random owned skin in
-  champion select, appear offline, dodge, a notification when a match is found or it is your turn
+  champion select, appear offline, a notification when a match is found or it is your turn
   to ban or pick, and a Discord status with your rank and champion (never your name).
 
 ### Stat viewer and tools

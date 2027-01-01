@@ -148,6 +148,7 @@
 .about-logo .logo { width: 40px; height: 40px; }
 .about-name { font-family: var(--font-display); font-weight: 700; font-size: 18px; }
 .about-version { color: var(--muted); font-size: 13px; }
+.about-legal { margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .about-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 0; border-top: 1px solid var(--line); }
 .about-link {
     display: inline-flex;
