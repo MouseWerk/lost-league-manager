@@ -183,6 +183,20 @@ test('auto-accept posts once per ready check', async () => {
     assert.equal(count('POST', '/lol-matchmaking/v1/ready-check/accept'), 2, 'next ready check accepted again');
 });
 
+test('the log tells what happened to a ready check, without repeats', async () => {
+    const fs = require('fs');
+    fs.rmSync(state.paths.log, { force: true });
+    setup({ config: { autoAccept: true }, routes: { 'POST /lol-matchmaking/v1/ready-check/accept': '' } });
+    const uri = '/lol-matchmaking/v1/ready-check';
+    for (const timer of [0, 1, 2]) await emit(uri, 'Update', { state: 'InProgress', playerResponse: 'None', timer });
+    const lines = fs.readFileSync(state.paths.log, 'utf8').trim().split('\n').map((l) => l.replace(/^\S+ /, ''));
+    assert.deepEqual(lines, [
+        '[LCU] Ready check: InProgress, answer None, auto-accept on',
+        '[LCU] Auto-accepting match...',
+        '[LCU] Auto-accepted',
+    ]);
+});
+
 // While the vault is locked nothing reads the accounts: no matching, no
 // Riot ID linking; unlocking does it then.
 test('a locked vault matches no account on connect; unlocking does', async () => {

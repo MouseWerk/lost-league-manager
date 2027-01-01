@@ -3,6 +3,7 @@ const { t } = require('./services/i18n');
 const path  = require('path');
 const lcu   = require('./lcu');
 const state = require('./state');
+const { appLog } = require('./services/app-log');
 const discordRpc = require('./services/discord-rpc');
 const accountStatus = require('./services/account-status');
 const collection = require('./services/collection');
@@ -15,7 +16,7 @@ const BOOT_RETRY_MS = 5000;
 
 const GAME_PHASES = new Set(['GameStart', 'InProgress', 'Reconnect']);
 
-// The client paths onEvent() acts on: only these are subscribed to, instead
+// The client paths onEvent() acts on: only these are passed on, instead
 // of every event the client sends (thousands in champ select).
 const EVENT_PATHS = [
     '/lol-gameflow/v1/gameflow-phase',
@@ -61,6 +62,7 @@ let phaseEventSeq = 0;
 let skinRolledFor = null;
 // Set once auto-accept has answered the current ready check.
 let readyCheckAccepted = false;
+let lastReadyCheckLog = ''; // its updates repeat every second
 let acceptTimer = null; // the automatic accept waiting for its delay
 let turnsAnnounced = new Set(); // champ select actions already notified
 
@@ -72,11 +74,13 @@ function cancelPendingAccept() {
 async function acceptReadyCheck() {
     acceptTimer = null;
     if (!state.config.autoAccept) return; // switched off while it waited
-    console.log('[LCU] Auto-accepting match...');
+    appLog('[LCU] Auto-accepting match...');
     // lcu.request() never throws; it returns null on failure.
     const result = await lcu.request('POST', '/lol-matchmaking/v1/ready-check/accept', null, { verbose: true });
     if (result === null) {
-        console.error('[LCU] Auto-accept failed — ready check may have already expired');
+        appLog('[LCU] Auto-accept failed, the ready check may have expired');
+    } else {
+        appLog('[LCU] Auto-accepted');
     }
 }
 
@@ -291,8 +295,10 @@ async function onConnect() {
     const conn = ++connectionSeq;
     skinRolledFor = null;
     readyCheckAccepted = false;
+    lastReadyCheckLog = '';
     cancelPendingAccept();
     turnsAnnounced = new Set();
+    appLog('[LCU] Connected');
     send(state.mainWindow, 'lcu-connected');
 
     const accountWork = (async () => {
@@ -329,9 +335,11 @@ function onDisconnect() {
     require('./ipc/champ-build').resetAutoImport();
     send(state.mainWindow, 'champ-select-end');
     readyCheckAccepted = false;
+    lastReadyCheckLog = '';
     cancelPendingAccept();
     turnsAnnounced = new Set();
     state.currentAccount = null;
+    appLog('[LCU] Disconnected');
     send(state.mainWindow, 'lcu-disconnected');
     send(state.mainWindow, 'active-account-detected', null);
     discordRpc.setIdle();
@@ -367,6 +375,7 @@ async function onEvent(event) {
         // Gameflow phase → overlay visibility + notify renderer
         if (event.uri === '/lol-gameflow/v1/gameflow-phase' && event.eventType === 'Update') {
             phaseEventSeq++;
+            appLog(`[LCU] Phase: ${event.data}`);
             applyGameflowPhase(event.data, { fromEvent: true });
         }
 
@@ -374,6 +383,9 @@ async function onEvent(event) {
         // (timer) until the response flips, and each one used to POST again.
         if (event.uri === '/lol-matchmaking/v1/ready-check') {
             const data = event.data;
+            const now = `${data?.state ?? 'gone'}, answer ${data?.playerResponse ?? '-'}, auto-accept ${state.config.autoAccept ? 'on' : 'off'}`;
+            if (now !== lastReadyCheckLog) appLog(`[LCU] Ready check: ${now}`);
+            lastReadyCheckLog = now;
             if (data?.state !== 'InProgress') {
                 readyCheckAccepted = false;
                 cancelPendingAccept();
@@ -428,13 +440,14 @@ function registerLcuEvents() {
     lcu.offEvent(onEvent);
     skinRolledFor = null;
     readyCheckAccepted = false;
+    lastReadyCheckLog = '';
     cancelPendingAccept();
     turnsAnnounced = new Set();
     minimizedThisGame = false;
     lcu.onConnect(onConnect);
     lcu.onDisconnect(onDisconnect);
     lcu.onEvent(onEvent);
-    EVENT_PATHS.forEach((uri) => lcu.subscribe?.(uri));
+    EVENT_PATHS.forEach((uri) => lcu.want?.(uri));
 }
 
 // What the client says about the signed-in player, against the saved
