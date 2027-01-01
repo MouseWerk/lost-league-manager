@@ -19,30 +19,9 @@ function reset() {
     fx.setSpawnBehavior((child) => { if (child.isPowerShellCommand) child.exit(0); });
 }
 
-test('dodge after champ select ended closes nothing and says so', async () => {
-    reset();
-    fakeLcu({ 'GET /lol-gameflow/v1/gameflow-phase': 'InProgress' });
-    const res = await fx.invoke('dodge-queue');
-    assert.equal(res.success, false);
-    assert.match(res.message, /Champ select is over/);
-    assert.equal(fx.spawned.length, 0);
-});
-
-test('dodge in champ select closes only League, hidden, and waits for it', async () => {
-    reset();
-    fakeLcu({ 'GET /lol-gameflow/v1/gameflow-phase': 'ChampSelect' });
-    assert.deepEqual(await fx.invoke('dodge-queue'), { success: true });
-    const [kill] = fx.spawned;
-    assert.equal(kill.options.windowsHide, true);
-    assert.ok(kill.args.at(-1).includes("'LeagueClientUxRender'"));
-    assert.ok(!kill.args.at(-1).includes('RiotClient'));
-});
-
 test('a kill that cannot start is reported, not swallowed as success', async () => {
     reset();
     fx.setSpawnBehavior((child) => setImmediate(() => child.emit('error', new Error('spawn powershell.exe ENOENT'))));
-    fakeLcu({ 'GET /lol-gameflow/v1/gameflow-phase': 'ChampSelect' });
-    assert.equal((await fx.invoke('dodge-queue')).success, false);
     assert.equal((await fx.invoke('fix-client')).success, false);
 });
 
@@ -56,6 +35,8 @@ test('fix client closes the Riot Client UI too', async () => {
 // the game hides their names (Riot policy); it and two other handlers were
 // never used, so they are gone.
 test('no handler resolves champion select names outside the lobby check', () => {
+    // Overwolf does not approve apps that help with dodging.
+    assert.throws(() => fx.invoke('dodge-queue'), /No IPC handler/);
     assert.throws(() => fx.invoke('get-lobby-members'), /No IPC handler/);
     assert.throws(() => fx.invoke('set-status-message', 'hi'), /No IPC handler/);
     assert.throws(() => fx.invoke('set-profile-background', {}), /No IPC handler/);

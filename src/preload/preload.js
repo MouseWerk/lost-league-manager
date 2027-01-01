@@ -67,7 +67,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setPlayerNote: (riotId, text, tone) => ipcRenderer.invoke('set-player-note', { riotId, text, tone }),
 
     changeLanguage: (locale) => ipcRenderer.invoke('change-language', locale),
-    dodgeQueue: () => ipcRenderer.invoke('dodge-queue'),
 
     fixClient: () => ipcRenderer.invoke('fix-client'),
     repairClient: () => ipcRenderer.invoke('repair-client'),
@@ -138,8 +137,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     onGepGameEvent: (callback) => ipcRenderer.on('gep-game-event', (event, data) => callback(data)),
     onGepInfoUpdate: (callback) => ipcRenderer.on('gep-info-update', (event, data) => callback(data)),
 
-    // Dodge info (queue type + active penalty) — call before confirming a dodge
-    getDodgeInfo: () => ipcRenderer.invoke('get-dodge-info'),
 
     openExternal:   (url) => ipcRenderer.invoke('open-external', url),
     openOpgg:       (region, riotId) => ipcRenderer.invoke('open-opgg', region, riotId),

@@ -143,6 +143,7 @@
   // 'system' (or nothing) follows the language of Windows.
   function resolve(setting, systemLocale) {
     if (LANGUAGES.includes(setting)) return setting;
+    if (setting !== "system") return "en";
     const sys = String(systemLocale || "").toLowerCase().slice(0, 2);
     return LANGUAGES.includes(sys) ? sys : "en";
   }

@@ -31,7 +31,8 @@ function sameUser(a, b) {
 }
 
 function loadConfig() {
-    Object.assign(state.config, loadJson(state.paths.config, {}, 'config', (v) => v !== null && typeof v === 'object' && !Array.isArray(v)));
+    const saved = loadJson(state.paths.config, {}, 'config', (v) => v !== null && typeof v === 'object' && !Array.isArray(v));
+    Object.assign(state.config, saved, { language: require('./i18n').savedLanguage(saved) });
     // Moves a plaintext Riot API key from older versions into safeStorage.
     if (secrets.loadSecrets(state.config)) saveConfig();
 }

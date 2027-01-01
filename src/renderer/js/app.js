@@ -1609,29 +1609,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Dodge / Accept buttons
-  document.getElementById("ovDodgeBtn").addEventListener("click", async () => {
-    const info = await window.electronAPI.getDodgeInfo().catch(() => ({}));
-    let warningMsg = info.isRanked
-      ? "Dodging ranked will cost LP (−3 first dodge, −10 second in 16 hours) and apply a queue cooldown."
-      : "Dodging will apply a queue cooldown (5 min first, 30 min second in 16 hours).";
-    if (info.hasActivePenalty && info.penaltyMinutesRemaining) {
-      warningMsg += `\n\nNote: you already have an active dodge penalty (${info.penaltyMinutesRemaining} min remaining) — this will extend it.`;
-    }
-    const ok = await showConfirm("Dodge Queue?", warningMsg, "danger", "Dodge");
-    if (!ok) return;
-    // The game may have started while the confirmation was open.
-    if (_lastGameflowPhase && _lastGameflowPhase !== "ChampSelect") {
-      showToast("Champ select is over, nothing to dodge", "info");
-      return;
-    }
-    const res = await window.electronAPI.dodgeQueue();
-    if (res?.success) {
-      showToast("Queue dodged", "info");
-    } else {
-      showToast(res?.message || "Failed to dodge queue", "error");
-    }
-  });
+  // Decline / Accept buttons
   document.getElementById("ovDeclineBtn").addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -5069,15 +5047,12 @@ function updateGameflowBadge(phase) {
 
 function updateContextButtons(phase) {
   const bar = document.getElementById("ovActionBar");
-  const dodgeBtn = document.getElementById("ovDodgeBtn");
   const acceptBtn = document.getElementById("ovAcceptBtn");
-  if (!bar || !dodgeBtn || !acceptBtn) return;
-  const showDodge = phase === "ChampSelect";
+  if (!bar || !acceptBtn) return;
   const showAccept = phase === "ReadyCheck";
-  dodgeBtn.style.display = showDodge ? "inline-flex" : "none";
   acceptBtn.style.display = showAccept ? "inline-flex" : "none";
   document.getElementById("ovDeclineBtn").style.display = showAccept ? "inline-flex" : "none";
-  bar.style.display = showDodge || showAccept ? "flex" : "none";
+  bar.style.display = showAccept ? "flex" : "none";
 }
 
 // ── Lobby check ──────────────────────────────────────────────────────────────

@@ -281,6 +281,10 @@ function register() {
                 lcu.request('GET', '/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=9'),
                 lcu.request('GET', '/lol-honor-v2/v1/profiles'),
             ]);
+            const { isBrawl } = require('../../renderer/js/ui-lib.js');
+            if (Array.isArray(matches?.games?.games)) {
+                matches.games.games = matches.games.games.filter((g) => !isBrawl(g.queueId, g.gameMode));
+            }
 
             // Mastery: try several endpoint variants (they differ by LCU/client
             // version — see git history for this file); last resort fetches

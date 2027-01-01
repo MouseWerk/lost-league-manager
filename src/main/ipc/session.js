@@ -8,7 +8,7 @@ const { getRankHistory } = require('../services/rank-history');
 // client's own match history, the streak, and today's LP from the rank
 // history. A pause hint after two losses in a row.
 
-const { QUEUE_NAMES: ALL_QUEUES } = require('../../renderer/js/ui-lib.js');
+const { QUEUE_NAMES: ALL_QUEUES, isBrawl } = require('../../renderer/js/ui-lib.js');
 const QUEUE_NAMES = { ...ALL_QUEUES, 420: 'Ranked Solo', 440: 'Ranked Flex' };
 
 // games: the LCU match history list (legacy shape, newest first).
@@ -16,7 +16,7 @@ function sessionFromGames(games, now = Date.now(), idToKey = {}) {
     const midnight = new Date(now);
     midnight.setHours(0, 0, 0, 0);
     const today = (Array.isArray(games) ? games : [])
-        .filter((g) => g?.gameCreation >= midnight.getTime() && g.gameCreation <= now)
+        .filter((g) => g?.gameCreation >= midnight.getTime() && g.gameCreation <= now && !isBrawl(g.queueId, g.gameMode))
         .map((g) => {
             const p = g.participants?.[0] || {};
             return {

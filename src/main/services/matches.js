@@ -12,7 +12,7 @@
 
 const MAX_STORED = 30;
 
-const { QUEUE_NAMES, queueName, gameModeName } = require('../../renderer/js/ui-lib.js');
+const { QUEUE_NAMES, queueName, gameModeName, isBrawl } = require('../../renderer/js/ui-lib.js');
 
 // Short names for the ranked queues (the list is narrow); everything else
 // comes from the shared queue table in ui-lib.js.
@@ -21,7 +21,7 @@ const OPGG_QUEUES = {
     SOLORANKED: 'Ranked Solo', FLEXRANKED: 'Ranked Flex', NORMAL: 'Normal', ARAM: 'ARAM',
     ARENA: 'Arena', URF: 'URF', ARURF: 'ARURF', CLASH: 'Clash', CUSTOM: 'Custom', QUICKPLAY: 'Quickplay',
     SWIFTPLAY: 'Swiftplay', ARAM_MAYHEM: 'ARAM Mayhem', KIWI: 'ARAM Mayhem', ONE_FOR_ALL: 'One for All',
-    NEXUS_BLITZ: 'Nexus Blitz', ULTBOOK: 'Ultimate Spellbook', BRAWL: 'Brawl', SWARM: 'Swarm', BOT: 'Co-op vs AI',
+    NEXUS_BLITZ: 'Nexus Blitz', ULTBOOK: 'Ultimate Spellbook', SWARM: 'Swarm', BOT: 'Co-op vs AI',
 };
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -54,6 +54,7 @@ function riotPlayer(p, selfPuuid, maps) {
 }
 
 function fromRiotMatch(matchId, info, puuid, maps) {
+    if (isBrawl(info?.queueId, info?.gameMode)) return null;
     const parts = Array.isArray(info?.participants) ? info.participants : [];
     const players = parts.map((p) => riotPlayer(p, puuid, maps));
     const self = players.find((p) => p.isSelf);
@@ -128,6 +129,7 @@ function opggMatch(g, self, extra, maps) {
 
 // One game from lol_list_summoner_matches: only the player's own row.
 function fromOpggGame(g, riotId, maps) {
+    if (isBrawl(null, g?.game_type)) return null;
     const parts = Array.isArray(g?.participants) ? g.participants : [];
     const self = parts.find((p) => sameRiotId(p.summoner, riotId)) || parts[0];
     if (!self) return null;
@@ -136,6 +138,7 @@ function fromOpggGame(g, riotId, maps) {
 
 // One game from lol_get_summoner_game_detail: both teams.
 function fromOpggDetail(d, riotId, maps) {
+    if (isBrawl(null, d?.game_type)) return null;
     const parts = (Array.isArray(d?.teams) ? d.teams : []).flatMap((t) => (Array.isArray(t.participants) ? t.participants : []));
     const self = parts.find((p) => p.is_target) || parts.find((p) => sameRiotId(p.summoner, riotId));
     if (!self) return null;
@@ -175,11 +178,16 @@ function sameGame(a, b) {
         || (!!a.createdAt && !!b.createdAt && !!a.champion && a.champion === b.champion && Math.abs(a.createdAt - b.createdAt) <= SAME_GAME_MS);
 }
 
+// Brawl games saved by versions up to 1.16.1.
+function withoutBrawl(list) {
+    return (list || []).filter((m) => m.queue !== 'Brawl');
+}
+
 function mergeMatches(riotId, matches) {
     const key = storeKey(riotId);
     if (!key) return [];
     const data = loadStore();
-    const byId = new Map((data[key] || []).map((m) => [m.id, m]));
+    const byId = new Map(withoutBrawl(data[key]).map((m) => [m.id, m]));
     for (const m of matches) {
         if (!m?.id) continue;
         const old = byId.get(m.id) || [...byId.values()].find((x) => sameGame(x, m));
@@ -213,7 +221,7 @@ function forgetMatches(riotId) {
 }
 
 function getStoredMatches(riotId) {
-    return loadStore()[storeKey(riotId)] || [];
+    return withoutBrawl(loadStore()[storeKey(riotId)]);
 }
 
 module.exports = { fromRiotMatch, fromOpggGame, fromOpggDetail, mergeMatches, getStoredMatches, forgetMatches, renameMatches, MAX_STORED };

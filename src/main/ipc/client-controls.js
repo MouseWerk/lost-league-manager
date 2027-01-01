@@ -5,8 +5,8 @@ const fs    = require('fs');
 const lcu   = require('../lcu');
 const state = require('../state');
 const {
-    runPowerShell, killProcessesCommand, closeClients, isLaunchInProgress,
-    CLIENT_PROCESS_NAMES, LEAGUE_PROCESS_NAMES,
+    closeClients, isLaunchInProgress,
+    CLIENT_PROCESS_NAMES,
 } = require('./launch');
 
 const VALID_LOCALES = new Set([
@@ -15,7 +15,6 @@ const VALID_LOCALES = new Set([
     'cs_CZ', 'hu_HU', 'el_GR', 'nl_NL', 'vi_VN', 'th_TH', 'id_ID',
 ]);
 
-const RANKED_QUEUE_IDS = new Set([420, 440]);
 
 // Maps the app's user-facing region strings (see REGION_TO_PLATFORM in
 // riot-api.js) to op.gg's URL region slugs. op.gg doesn't cover CN (Tencent
@@ -87,31 +86,6 @@ function register() {
         }
     });
 
-    ipcMain.handle('get-dodge-info', async () => {
-        if (!lcu.connected) return { connected: false };
-        try {
-            const [lobby, searchErrors] = await Promise.all([
-                lcu.request('GET', '/lol-lobby/v2/lobby').catch(() => null),
-                lcu.request('GET', '/lol-matchmaking/v1/search/errors').catch(() => null),
-            ]);
-            const queueId = lobby?.gameConfig?.queueId ?? null;
-            const dodgeErr = Array.isArray(searchErrors)
-                ? searchErrors.find(e => String(e.errorType || '').includes('DODGE'))
-                : null;
-            return {
-                connected: true,
-                isRanked: RANKED_QUEUE_IDS.has(queueId),
-                queueId,
-                hasActivePenalty: !!dodgeErr,
-                penaltyMinutesRemaining: dodgeErr
-                    ? Math.ceil((dodgeErr.penaltyTimeRemaining || 0) / 60)
-                    : null,
-            };
-        } catch (e) {
-            return { connected: true, error: e.message };
-        }
-    });
-
     ipcMain.handle('change-language', async (event, locale) => {
         if (!VALID_LOCALES.has(locale)) {
             return { success: false, message: `Invalid locale: ${locale}` };
@@ -135,21 +109,6 @@ function register() {
         } catch (e) {
             return { success: false, message: e.message };
         }
-    });
-
-    ipcMain.handle('dodge-queue', async () => {
-        if (!lcu.connected) {
-            return { success: false, message: 'Not connected to the League client' };
-        }
-        // The confirmation can stay open past the end of champ select; killing
-        // the client during the loading screen is not a dodge.
-        const phase = await lcu.request('GET', '/lol-gameflow/v1/gameflow-phase');
-        if (phase !== 'ChampSelect') {
-            return { success: false, message: 'Champ select is over, nothing was closed' };
-        }
-        const code = await runPowerShell(killProcessesCommand(LEAGUE_PROCESS_NAMES));
-        if (code !== 0) return { success: false, message: 'Could not close the League client' };
-        return { success: true };
     });
 
     ipcMain.handle('fix-client', async () => {

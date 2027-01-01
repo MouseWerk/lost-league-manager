@@ -9,7 +9,14 @@ function systemLocale() {
     try { return app.getPreferredSystemLanguages?.()[0] || app.getLocale?.() || ''; } catch { return ''; }
 }
 
-// 'en' or 'fr': the setting, or for 'system' (the default) the language of Windows.
+// The language setting of a config file. English is the default; files from
+// before it was (up to 1.16.1) have no setting and keep following Windows.
+function savedLanguage(config) {
+    if (!config || !Object.keys(config).length) return 'en'; // first start
+    return config.language || 'system';
+}
+
+// 'en' or 'fr': the setting, or for 'system' the language of Windows.
 function language(setting = state.config.language) {
     return engine.resolve(setting, systemLocale());
 }
@@ -21,4 +28,4 @@ function t(text, ...args) {
     return engine.t(text, ...args);
 }
 
-module.exports = { t, language, LANGUAGES: engine.LANGUAGES, LOCALES: { en: 'en-US', fr: 'fr-FR' } };
+module.exports = { t, language, savedLanguage, LANGUAGES: engine.LANGUAGES, LOCALES: { en: 'en-US', fr: 'fr-FR' } };

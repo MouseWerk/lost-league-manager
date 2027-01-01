@@ -1,5 +1,6 @@
 // Interface language (issue #24): the engine in src/renderer/js/i18n.js and
 // the French dictionary.
+require('./helpers/a-fakes');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -34,6 +35,21 @@ test('the setting resolves to a language; system follows Windows', () => {
     assert.equal(i18n.resolve('en', 'fr-FR'), 'en');
     assert.equal(i18n.resolve('system', 'fr-CA'), 'fr');
     assert.equal(i18n.resolve(undefined, 'de-DE'), 'en');
+    assert.equal(i18n.resolve(undefined, 'fr-FR'), 'en', 'English is the default');
+});
+
+test('new installs start in English; older ones without a setting keep following Windows', () => {
+    const { savedLanguage } = require('../src/main/services/i18n');
+    assert.equal(savedLanguage({}), 'en');
+    assert.equal(savedLanguage({ autoAccept: true }), 'system');
+    assert.equal(savedLanguage({ language: 'fr' }), 'fr');
+});
+
+test('the Riot notice is in the app', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
+    const notice = html.match(/<p class="about-legal">([^<]+)</)[1];
+    assert.match(notice, /isn't endorsed by Riot Games/);
+    assert.ok(FR[notice], 'translated');
 });
 
 test('every French entry keeps the placeholders of its key', () => {
