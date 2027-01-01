@@ -4,7 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const lcu = require('../src/main/lcu');
 const imports = require('../src/main/services/client-import');
-const valorant = require('../src/main/services/valorant');
 
 const build = { mode: 'ranked', position: 'mid', runes: { primaryStyleId: 8100, subStyleId: 8000, perkIds: [1, 2, 3], names: ['a'] }, items: { starter: [1056], boots: [3020], core: [6655], late: [3157] }, skills: ['Q'] };
 
@@ -30,22 +29,6 @@ test('a refused rune page brings the replaced page back', async (t) => {
     const res = await imports.importRunes(build, 'Ahri', { replaceCurrent: true });
     assert.equal(res.success, false);
     assert.equal(posts.at(-1), 'My page');
-});
-
-test("a Valorant region always belongs to the shard it is asked on", () => {
-    assert.equal(valorant.regionOnShard('na', 'eu', 'eu'), 'na');
-    assert.equal(valorant.regionOnShard('na', null, 'br'), 'br');
-    assert.equal(valorant.regionOnShard('eu', undefined, 'eu'), 'eu');
-});
-
-test('a full list of Valorant sets refuses a new one instead of dropping the oldest', () => {
-    const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-    const guns = { [uuid(1)]: { skinId: uuid(2) } };
-    for (let i = 0; i < 30; i++) assert.equal(valorant.saveSet('setuser', { name: `s${i}`, guns }).success, true);
-    assert.equal(valorant.saveSet('setuser', { name: 'one more', guns }).success, false);
-    const sets = valorant.getRecord('setuser').sets;
-    assert.equal(sets[0].name, 's0');
-    assert.equal(valorant.saveSet('setuser', { id: sets[0].id, name: 'renamed', guns }).success, true);
 });
 
 test('Master, Grandmaster and Challenger share one LP ladder', () => {

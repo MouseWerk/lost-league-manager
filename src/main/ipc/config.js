@@ -52,21 +52,19 @@ const ALLOWED_CONFIG_KEYS = {
     toastOnQueuePop:       v => typeof v === 'boolean',
     theme:                 v => THEMES.includes(v),
     uiScale:               v => typeof v === 'number' && Number.isFinite(v) && v >= MIN_UI_SCALE && v <= MAX_UI_SCALE,
-    valorantAutoSets:      v => typeof v === 'boolean',
 };
 const GAMES = ['lol', 'valorant'];
 // The options of the Home sort menu (#accountSort in index.html).
 const ACCOUNT_SORTS = ['default', 'favourite', 'rank', 'name', 'region', 'lastUsed', 'lastPlayed'];
 
 // Never sent to the renderer.
-const PRIVATE_CONFIG_KEYS = ['riotApiKey', 'riotApiKeyEnc', 'henrikKeyEnc', 'vaultPasswordHash', 'vaultHash', 'vaultSalt', 'vaultKdf'];
+const PRIVATE_CONFIG_KEYS = ['riotApiKey', 'riotApiKeyEnc', 'vaultPasswordHash', 'vaultHash', 'vaultSalt', 'vaultKdf'];
 
 function publicConfig() {
     const out = { ...state.config };
     for (const k of PRIVATE_CONFIG_KEYS) delete out[k];
     out.vaultEnabled  = isVaultEnabled();
     out.riotApiKeySet = secrets.hasRiotApiKey();
-    out.henrikKeySet  = secrets.hasHenrikKey();
     out.lolPathFound  = isLeagueClientPath(state.config.lolPath);
     return out;
 }
@@ -177,12 +175,6 @@ function register() {
         }
 
         if (state.config.theme !== prev.theme) applyTheme();
-
-        if (state.config.valorantAutoSets !== prev.valorantAutoSets) {
-            const valorant = require('../services/valorant');
-            if (state.config.valorantAutoSets) valorant.startAgentWatch();
-            else valorant.stopAgentWatch();
-        }
 
         if (state.config.discordShowDetails !== prev.discordShowDetails && state.config.discordShowDetails === false) {
             discordRpc.setContext({});

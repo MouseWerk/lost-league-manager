@@ -532,7 +532,7 @@
   // would match nearly every account.
   function collectionMatch(acc, query) {
     const q = String(query || "").trim().toLowerCase();
-    const names = [...(acc?.collection?.names || []), ...(acc?.valorant?.names || [])];
+    const names = acc?.collection?.names || [];
     if (q.length < 3 || !names.length) return null;
     return names.find((n) => String(n).toLowerCase().includes(q)) || null;
   }

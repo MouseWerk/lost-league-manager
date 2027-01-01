@@ -470,7 +470,6 @@ async function onLoginScriptExit(launch, code, signal) {
         if (check.ok) riotSessions.captureSignIn(launch.username);
         succeed(launch, 'Done!');
         notify(`${gameOf(launch).name} Launched!`, `${launch.label} is ready to play.`);
-        afterValorantSignIn(launch);
         return;
     }
 
@@ -541,15 +540,6 @@ async function waitForValorant(launch) {
     return false;
 }
 
-// After a Valorant sign-in: read rank, store, wallet and inventory in the
-// background; nothing waits for it.
-function afterValorantSignIn(launch) {
-    if (launch.game !== 'valorant') return;
-    require('../services/valorant').captureForAccount(launch.username)
-        .then((ok) => { if (ok) broadcastAccountsUpdate(); })
-        .catch((e) => console.log('[Valorant] Capture after sign-in skipped:', e.message));
-}
-
 async function finishSignedInValorant(launch) {
     status(launch, 'Launching Valorant...', 88);
     await riotClientStartProduct(GAMES.valorant.product);
@@ -575,7 +565,6 @@ async function finishSignedInValorant(launch) {
         ? 'Signed in. "Stay signed in" was not ticked, so the password is typed next time.'
         : 'Done!');
     notify('Valorant Launched!', `${launch.label} is ready to play.`);
-    afterValorantSignIn(launch);
 }
 
 // After a sign-in without typing: start League, check the account in the
@@ -798,7 +787,6 @@ async function executeAccountLaunch(username, opts = {}) {
                 broadcastAccountsUpdate();
                 send('launch-account-info', accountMeta(account));
                 succeed(launch, 'Already logged in!');
-                afterValorantSignIn(launch);
                 return { success: true };
             }
         }

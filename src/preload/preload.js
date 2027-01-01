@@ -16,15 +16,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setConfig: (config) => ipcRenderer.invoke('set-config', config),
     relaunchApp: () => ipcRenderer.invoke('relaunch-app'),
     setRiotApiKey: (key) => ipcRenderer.invoke('set-riot-api-key', key),
-    setHenrikKey: (key) => ipcRenderer.invoke('set-henrik-key', key),
-
-    // Valorant (same Riot accounts; data from the last sign-in)
-    valorantAccount: (username) => ipcRenderer.invoke('valorant-account', username),
-    valorantRefresh: (username) => ipcRenderer.invoke('valorant-refresh', username),
-    valorantLoadout: (username) => ipcRenderer.invoke('valorant-loadout', username),
-    valorantEquip: (username, guns) => ipcRenderer.invoke('valorant-equip', { username, guns }),
-    valorantSaveSet: (username, set) => ipcRenderer.invoke('valorant-save-set', { username, set }),
-    valorantDeleteSet: (username, id) => ipcRenderer.invoke('valorant-delete-set', { username, id }),
 
     launchAccount: (username, opts) => ipcRenderer.invoke('launch-account', username, opts),
     launchLeagueClient: () => ipcRenderer.invoke('launch-league-client'),

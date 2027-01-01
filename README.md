@@ -66,11 +66,7 @@
 ### Valorant
 - **Game switch.** The top bar switches between League and Valorant; Play then starts Valorant on
   the chosen account.
-- **Rank, wallet and store.** Rank with emblem, RR and peak, Valorant Points, Radianite and Kingdom
-  Credits; the daily store and the Night Market in a Store tab, and the last games in a Games tab. Ranks come from the Valorant client,
-  or from the HenrikDev API if you add a key.
-- **Loadout.** Every owned skin; equip a skin, chroma or level, and save a set per agent that is
-  equipped when you lock that agent (unofficial; uses Valorant's own servers).
+- **Start only.** The app reads no Valorant ranks, store, wallet, games or loadout.
 
 ### While you play
 - **Live view.** Your rank, champion mastery and recent games from the running client.
