@@ -53,6 +53,18 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.17.0": [
+    {
+      icon: "fas fa-eraser",
+      title: "Valorant data removed",
+      body: "The store, Night Market, ranks, wallet, games and loadout are gone: Riot does not allow other apps to read them. A saved HenrikDev key is deleted.",
+    },
+    {
+      icon: "fas fa-play",
+      title: "Play still starts Valorant",
+      body: "Switch the top bar to Valorant and press Play, as before. The account panel now always shows League data.",
+    },
+  ],
   "1.16.2": [
     {
       icon: "fas fa-language",
@@ -97,11 +109,6 @@ const PATCH_NOTES = {
       icon: "fas fa-table-columns",
       title: "A tidier account panel",
       body: "Play and the account's tools now sit at the top, and the details are in tabs: Overview, Games, Collection and Notes. Only the open tab scrolls, so Play stays in reach.",
-    },
-    {
-      icon: "fas fa-store",
-      title: "Valorant in tabs too",
-      body: "With Valorant selected, the daily store and the Night Market have their own Store tab, and the last games a Games tab.",
     },
     {
       icon: "fas fa-plug-circle-check",
@@ -165,12 +172,7 @@ const PATCH_NOTES = {
     {
       icon: "fas fa-crosshairs",
       title: "Valorant",
-      body: "Switch the top bar to Valorant: Play starts Valorant, and each account shows its rank, RR, wallet, daily store, Night Market and last games.",
-    },
-    {
-      icon: "fas fa-shirt",
-      title: "Loadout and sets",
-      body: "See an account's skins, equip a skin, chroma or level, and save a loadout per agent that can be equipped when you lock that agent.",
+      body: "Switch the top bar to Valorant: Play starts Valorant.",
     },
     {
       icon: "fas fa-magnifying-glass",
