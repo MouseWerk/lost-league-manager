@@ -53,6 +53,18 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.16.2": [
+    {
+      icon: "fas fa-language",
+      title: "English by default",
+      body: "New installs start in English. Your language stays as it is; change it in Settings > Appearance > Language.",
+    },
+    {
+      icon: "fas fa-scale-balanced",
+      title: "Following Riot's rules",
+      body: "Brawl games are no longer shown in your history or today's session, the Dodge queue button is gone, and Settings > About has the Riot Games notice.",
+    },
+  ],
   "1.16.1": [
     {
       icon: "fas fa-play",
