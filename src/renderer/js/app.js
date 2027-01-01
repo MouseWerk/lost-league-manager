@@ -1302,7 +1302,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   initTagSuggestions();
   initGamesDialog();
   initCollectionDialog();
-  initValorant();
   initOverview();
   initBulkActions();
   initSeasonReview();
@@ -1405,7 +1404,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     // Initialize Auto-Accept Toggle (header)
     initGameSwitch(config);
-    initHenrikKey(config);
     const autoAcceptToggle = document.getElementById("autoAcceptToggle");
     if (autoAcceptToggle) {
       autoAcceptToggle.checked = config.autoAccept || false;
@@ -2647,7 +2645,7 @@ function applyStatsToCard(cardEl, stats) {
   if (statusEl && acc) statusEl.innerHTML = statusWarnings({ ...(acc.status || {}), ban: effectiveBan(acc) }, stats?.tier, Date.now()).map(warningBadge).join("");
 
   const rankEl = cardEl.querySelector(".rank");
-  if (rankEl && !acc?.customRank && currentGame() !== "valorant") {
+  if (rankEl && !acc?.customRank) {
     const tierName = (stats.tier || "unranked").split(" ")[0].toLowerCase();
     const cls = TIERS.includes(tierName) ? `rank-${tierName}` : "rank-unranked";
     rankEl.className = `rank card-rank ${cls}`;
@@ -3141,10 +3139,8 @@ async function openCollectionDialog(acc, query = "") {
   if (data) openCollectionList(acc, data, query);
 }
 
-// Also used for Valorant skins (champions: null hides that tab).
 function openCollectionList(acc, data, query = "") {
   _collection = { data, tab: "skins" };
-  document.querySelector('[data-collection-tab="champions"]').hidden = data.champions === null;
   document.getElementById("collectionAccount").textContent = acc.label || acc.riotId || acc.username;
   document.getElementById("collectionSkinCount").textContent = (data.skins || []).length;
   document.getElementById("collectionChampCount").textContent = (data.champions || []).length;
@@ -3175,25 +3171,6 @@ function initCollectionDialog() {
     b.addEventListener("click", () => showCollectionTab(b.dataset.collectionTab)),
   );
   document.getElementById("collectionFilter")?.addEventListener("input", renderCollectionGrid);
-}
-
-// The HenrikDev key: saved encrypted in the main process, never read back.
-function initHenrikKey(config) {
-  const input = document.getElementById("henrikKeyInput");
-  if (!input) return;
-  input.placeholder = config.henrikKeySet ? "Key saved. Paste a new one to replace it." : "HDEV-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-  const save = async (value) => {
-    const res = await window.electronAPI.setHenrikKey(value);
-    if (!res?.success) {
-      showToast(res?.message || "Could not save the key", "error");
-      return;
-    }
-    input.value = "";
-    input.placeholder = value ? "Key saved. Paste a new one to replace it." : "HDEV-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
-    showToast(value ? "HenrikDev key saved" : "HenrikDev key removed", "success");
-  };
-  document.getElementById("saveHenrikKeyBtn").addEventListener("click", () => save(input.value.trim()));
-  document.getElementById("clearHenrikKeyBtn").addEventListener("click", () => save(""));
 }
 
 function renderToday(history) {
@@ -3297,21 +3274,13 @@ function renderMatchHistory(res) {
 }
 
 // ── Panel tabs ──────────────────────────────────────────────────────────────
-// League: Overview, Games, Collection, Notes. Valorant: Overview, Store,
-// Games, Notes. The tab stays as picked when another account is selected;
-// switching the game keeps Games on Games, and a tab the game does not have
-// falls back to Overview.
+// Overview, Games, Collection, Notes. The tab stays as picked when another
+// account is selected.
 const MATCH_LIST_SIZE = 8;
-const SAME_TAB_OTHER_GAME = { games: "valgames", valgames: "games" };
 let _profileTab = "overview";
 let _scrolledFor = null;
 
 function showProfileTab(tab) {
-  const shown = (t) => {
-    const b = document.querySelector(`[data-profile-tab="${t}"]`);
-    return b && getComputedStyle(b).display !== "none";
-  };
-  if (!shown(tab)) tab = shown(SAME_TAB_OTHER_GAME[tab]) ? SAME_TAB_OTHER_GAME[tab] : "overview";
   _profileTab = tab;
   document.querySelectorAll("[data-profile-tab]").forEach((b) => {
     const on = b.dataset.profileTab === tab;
@@ -3324,16 +3293,15 @@ function showProfileTab(tab) {
 function initProfileTabs() {
   const tabs = [...document.querySelectorAll("[data-profile-tab]")];
   tabs.forEach((b) => b.addEventListener("click", () => showProfileTab(b.dataset.profileTab)));
-  // Arrow keys move between the tabs that are shown (WAI-ARIA tabs pattern).
+  // Arrow keys move between the tabs (WAI-ARIA tabs pattern).
   document.querySelector(".profile-tabs")?.addEventListener("keydown", (e) => {
-    const shown = tabs.filter((b) => getComputedStyle(b).display !== "none");
-    const i = shown.indexOf(document.activeElement);
+    const i = tabs.indexOf(document.activeElement);
     if (i < 0) return;
     let next = null;
-    if (e.key === "ArrowRight") next = shown[(i + 1) % shown.length];
-    else if (e.key === "ArrowLeft") next = shown[(i - 1 + shown.length) % shown.length];
-    else if (e.key === "Home") next = shown[0];
-    else if (e.key === "End") next = shown[shown.length - 1];
+    if (e.key === "ArrowRight") next = tabs[(i + 1) % tabs.length];
+    else if (e.key === "ArrowLeft") next = tabs[(i - 1 + tabs.length) % tabs.length];
+    else if (e.key === "Home") next = tabs[0];
+    else if (e.key === "End") next = tabs[tabs.length - 1];
     if (!next) return;
     e.preventDefault();
     showProfileTab(next.dataset.profileTab);
@@ -3657,7 +3625,6 @@ async function selectAccount(username) {
   renderStatus(acc);
   renderWallet(acc);
   renderCollection(acc);
-  renderValorantPanel(acc);
   refreshDetailHistory(acc);
 
   // Match history hits the Riot API fresh every open (6 requests) rather than
@@ -3837,7 +3804,6 @@ function createAccountCard(account) {
     launchAccount(account.username);
   });
 
-  decorateValorantCard(card, account);
   return card;
 }
 
@@ -4168,7 +4134,6 @@ function ensureSelection(visible) {
   renderStatus(current);
   renderWallet(current);
   renderCollection(current);
-  renderValorantPanel(current);
   const cached = getCachedStats(current);
   if (cached) populateProfileModal(current, cached);
   else {

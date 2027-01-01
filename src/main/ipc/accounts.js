@@ -122,16 +122,6 @@ function register() {
         const signIns = require('../services/riot-sessions').signInKeys();
         const collections = require('../services/collection');
         const collectionMap = collections.getCollectionMap();
-        // Read once; the Valorant catalogue only when an account has Valorant data.
-        const valorant = require('../services/valorant');
-        const valorantMap = valorant.getRecordMap();
-        let valorantContent = null;
-        const valorantOf = (username) => {
-            const rec = valorantMap[String(username).toLowerCase()];
-            if (!rec) return null;
-            valorantContent = valorantContent || valorant.cachedContent();
-            return require('./valorant').summaryFor(rec, valorantContent);
-        };
         return loadAccounts().map(a => ({
             ...a,
             password: '',
@@ -142,8 +132,6 @@ function register() {
             savedSignIn: signIns.has(String(a.username).toLowerCase()),
             // Champions and skins from the last sign-in: counts and the names the search looks in.
             collection: collections.summaryFor(collectionMap, a.username),
-            // Valorant rank, Valorant Points and owned skin names, from the last sign-in.
-            valorant: valorantOf(a.username),
         }));
     });
 

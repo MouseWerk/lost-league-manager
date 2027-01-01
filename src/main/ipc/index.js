@@ -9,7 +9,6 @@ const lolData        = require('./lol-data');
 const lobbyCheck     = require('./lobby-check');
 const champBuild     = require('./champ-build');
 const session        = require('./session');
-const valorant       = require('./valorant');
 const tools          = require('./tools');
 const queue          = require('./queue');
 const { ipcMain }    = require('electron');
@@ -32,7 +31,6 @@ function registerHandlers() {
     lobbyCheck.register();
     champBuild.register();
     session.register();
-    valorant.register();
     tools.register();
     queue.register();
 }
