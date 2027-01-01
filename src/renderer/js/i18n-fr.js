@@ -1048,6 +1048,8 @@ var I18N_FR = {
   "Play still starts Valorant": "Jouer lance toujours Valorant",
   "Switch the top bar to Valorant and press Play, as before. The account panel now always shows League data.": "Basculez la barre du haut sur Valorant et cliquez sur Jouer, comme avant. Le panneau du compte affiche désormais toujours les données de League.",
   "Switch the top bar to Valorant: Play starts Valorant.": "Basculez la barre du haut sur Valorant : Jouer lance Valorant.",
+  "Auto-accept fixed": "Acceptation automatique corrigée",
+  "Auto-accept, the match notification and the live phase could stay silent when League was started after the app. The app now hears the client again.": "L'acceptation automatique, la notification de partie et la phase en direct pouvaient rester muettes quand League était lancé après l'application. L'application entend de nouveau le client.",
   "Valorant Launched!": "Valorant lancé !",
   "Vault and backups": "Coffre-fort et sauvegardes",
   "Vault is locked": "Le coffre-fort est verrouillé",

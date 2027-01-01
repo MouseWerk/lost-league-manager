@@ -53,6 +53,13 @@ const PATCH_INTROS = {
 };
 
 const PATCH_NOTES = {
+  "1.17.1": [
+    {
+      icon: "fas fa-check",
+      title: "Auto-accept fixed",
+      body: "Auto-accept, the match notification and the live phase could stay silent when League was started after the app. The app now hears the client again.",
+    },
+  ],
   "1.17.0": [
     {
       icon: "fas fa-eraser",
