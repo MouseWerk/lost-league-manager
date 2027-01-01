@@ -8,20 +8,19 @@ const { RIOT_ROOT_CA, riotAgent } = require('./services/riot-tls');
 // request. The client's certificate is checked against Riot's root.
 const lcuAgent = riotAgent({ keepAlive: true });
 
-// The client's websocket names one event stream per API path:
-// "/lol-gameflow/v1/gameflow-phase" → "OnJsonApiEvent_lol-gameflow_v1_gameflow-phase".
-// A subscription also covers the paths below it.
-function eventName(uri) {
-    return `OnJsonApiEvent${uri.replace(/\//g, '_')}`;
-}
+// Every event the client sends. There is one stream per API path too
+// ("OnJsonApiEvent_lol-gameflow_v1_gameflow-phase"), but asked for while the
+// client is still starting those seem to stay silent (1.15.0 to 1.17.0:
+// no auto-accept when League was started after the app). So the app takes all
+// events and drops the ones nobody wants before parsing them.
+const ALL_EVENTS = 'OnJsonApiEvent';
 
 class LCUConnector {
     constructor() {
         this.credentials = null;
         this.ws = null;
-        // API paths whose events are wanted (subscribe()). Empty means all
-        // events, the client's whole firehose.
-        this.subscriptions = new Set();
+        // API paths whose events are passed on (want()). Empty means all.
+        this.wanted = new Set();
         this.handlers = [];
         this.connectHandlers = [];
         this.disconnectHandlers = [];
@@ -75,18 +74,20 @@ class LCUConnector {
             opened = true;
             this.connected = true;
             console.log('LCU Connected');
-            const names = this.subscriptions.size ? [...this.subscriptions].map(eventName) : ['OnJsonApiEvent'];
-            for (const name of names) socket.send(JSON.stringify([5, name]));
+            socket.send(JSON.stringify([5, ALL_EVENTS]));
             this.connectHandlers.forEach(h => h());
         });
 
         socket.on('message', (msg) => {
             if (!msg || this.ws !== socket) return;
+            // Thousands come in champion select: most are dropped unparsed.
+            const text = msg.toString();
+            if (this.wanted.size && ![...this.wanted].some((uri) => text.includes(uri))) return;
             try {
-                const json = JSON.parse(msg);
-                if (json[0] === 8 && typeof json[1] === 'string' && json[1].startsWith('OnJsonApiEvent')) {
-                    this.handleEvent(json[2]);
-                }
+                const json = JSON.parse(text);
+                if (json[0] !== 8 || json[1] !== ALL_EVENTS) return;
+                if (this.wanted.size && !this.wanted.has(json[2]?.uri)) return;
+                this.handleEvent(json[2]);
             } catch {}
         });
 
@@ -110,14 +111,9 @@ class LCUConnector {
         });
     }
 
-    // Asks for the events of one API path (and the paths below it), now if
-    // the socket is open and on every later connect.
-    subscribe(uri) {
-        if (this.subscriptions.has(uri)) return;
-        this.subscriptions.add(uri);
-        if (this.connected && this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send(JSON.stringify([5, eventName(uri)]));
-        }
+    // Passes on the events of this API path.
+    want(uri) {
+        this.wanted.add(uri);
     }
 
     handleEvent(event) {
@@ -180,4 +176,3 @@ class LCUConnector {
 }
 
 module.exports = new LCUConnector();
-module.exports.eventName = eventName;

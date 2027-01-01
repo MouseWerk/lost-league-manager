@@ -81,15 +81,16 @@ test('requests without credentials return null instead of throwing', async () =>
     assert.equal(await lcu.request('GET', '/lol-summoner/v1/current-summoner'), null);
 });
 
-// Only the paths the app acts on are subscribed to (not the whole event
-// firehose), and their per-path events still reach the handlers.
-test('subscribes to each wanted path and passes its events on', async (t) => {
+// Per-path subscriptions seem to stay silent when made while the client starts
+// (1.15.0 to 1.17.0: no auto-accept), so all events are asked for and the
+// unwanted ones dropped here.
+test('asks for all events and passes on only the wanted paths', async (t) => {
     const WebSocket = require('ws');
     require('./helpers/a-fakes'); // stands in for electron
     const { EVENT_PATHS } = require('../src/main/lcu-events');
     const server = new WebSocket.WebSocketServer({ port: 0, host: '127.0.0.1' });
     await new Promise(r => server.once('listening', r));
-    t.after(() => { lcu.stop(); server.close(); });
+    t.after(() => { lcu.stop(); lcu.wanted.clear(); server.close(); });
     const received = [];
     let serverSide = null;
     server.on('connection', (ws) => {
@@ -100,25 +101,21 @@ test('subscribes to each wanted path and passes its events on', async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'llm-lcu-'));
     fs.writeFileSync(path.join(dir, 'lockfile'), `LeagueClient:1234:${server.address().port}:secret:http`);
     lcu.clearHandlers();
-    lcu.subscriptions.clear();
-    EVENT_PATHS.forEach((p) => lcu.subscribe(p));
+    lcu.wanted.clear();
+    EVENT_PATHS.forEach((p) => lcu.want(p));
     const events = [];
     lcu.onEvent((e) => events.push(e));
 
     await lcu.connect(path.join(dir, 'LeagueClient.exe'));
-    await waitFor(() => received.length === EVENT_PATHS.length, 'the subscriptions');
-    assert.deepEqual(received, EVENT_PATHS.map((p) => [5, lcu.eventName(p)]));
-    assert.ok(!received.some(([, name]) => name === 'OnJsonApiEvent'), 'not the whole firehose');
-    assert.equal(lcu.eventName('/lol-gameflow/v1/gameflow-phase'), 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase');
+    await waitFor(() => received.length === 1, 'the subscription');
+    assert.deepEqual(received, [[5, 'OnJsonApiEvent']]);
 
-    // A path added while connected is subscribed to at once.
-    lcu.subscribe('/lol-loot/v1/player-loot');
-    await waitFor(() => received.length === EVENT_PATHS.length + 1, 'the late subscription');
-    assert.deepEqual(received.at(-1), [5, 'OnJsonApiEvent_lol-loot_v1_player-loot']);
-
-    const data = { uri: '/lol-gameflow/v1/gameflow-phase', eventType: 'Update', data: 'ReadyCheck' };
-    serverSide.send(JSON.stringify([8, 'OnJsonApiEvent_lol-gameflow_v1_gameflow-phase', data]));
-    await waitFor(() => events.length === 1, 'the event');
-    assert.deepEqual(events[0], data);
-    lcu.subscriptions.clear();
+    const event = (uri, data) => serverSide.send(JSON.stringify([8, 'OnJsonApiEvent', { data, eventType: 'Update', uri }]));
+    serverSide.send(''); // the client's answer to a subscription
+    event('/lol-loot/v1/player-loot', []);
+    event('/lol-gameflow/v1/session', { note: '/lol-gameflow/v1/gameflow-phase' }); // only mentions a wanted path
+    event('/lol-gameflow/v1/gameflow-phase', 'ReadyCheck');
+    event('/lol-matchmaking/v1/ready-check', { state: 'InProgress', playerResponse: 'None' });
+    await waitFor(() => events.length >= 2, 'the events');
+    assert.deepEqual(events.map((e) => e.uri), ['/lol-gameflow/v1/gameflow-phase', '/lol-matchmaking/v1/ready-check']);
 });

@@ -71,6 +71,7 @@ const state = {
         collection:  path.join(APP_DATA_PATH, 'collection.json'),
         valorant:    path.join(APP_DATA_PATH, 'valorant.json'),
         playerNotes: path.join(APP_DATA_PATH, 'player-notes.json'),
+        log:         path.join(APP_DATA_PATH, 'app.log'),
     },
 
     RESOURCES_PATH,
